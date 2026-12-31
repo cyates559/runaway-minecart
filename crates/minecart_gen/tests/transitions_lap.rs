@@ -132,8 +132,7 @@ fn ride(seed: u64) -> Vec<(u64, usize, &'static str)> {
                         key: 7,
                         look,
                         sets: chain::sets_beside(base, yard::LAP_START + st.s1, &|s| {
-                            yard::stretch_at(s).is_some_and(|(_, timbered)| timbered)
-                                && !yard::portal_near(s, 2.0)
+                            yard::stretch_at(s).is_some() && !yard::portal_near(s, 2.0)
                         }),
                         // (The sheet's own middle track; a lane to either side.)
                         tracks: if st.name.starts_with("three tracks") {

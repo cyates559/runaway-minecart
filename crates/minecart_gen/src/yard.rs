@@ -1542,7 +1542,6 @@ pub fn plugs(seg: &Segment) -> Vec<Plug> {
             half_width: 0.0,
             y_lo: -(h.depth + 6.0),
             y_hi: h.height + 6.0,
-            scree: None,
             seg: seg.id,
             round: false,
             rough: 0.0,
@@ -1646,9 +1645,9 @@ pub fn sets_plumb_at(s: f64) -> bool {
     lap_of(s).is_some_and(|(_, x)| lap().plumb_sets.iter().any(|(a, b)| x >= *a && x < *b))
 }
 
-/// The timber draw at `s`: the stretch containing it and whether it is timbered (the station
-/// of the sets is, and tracks side by side under wide ones).
-pub fn stretch_at(s: f64) -> Option<(Stretch, bool)> {
+/// The timbered stretch containing `s`: the station of the sets, or tracks side by side under
+/// wide ones.
+pub fn stretch_at(s: f64) -> Option<Stretch> {
     if s < 0.0 {
         return None;
     }
@@ -1656,38 +1655,25 @@ pub fn stretch_at(s: f64) -> Option<(Stretch, bool)> {
         .into_iter()
         .find(|(_, st, a, b)| st.hold == Hold::Set && s >= *a && s < *b)
     {
-        return Some((
-            Stretch {
-                s0: a,
-                s1: b,
-                index: index_of(k, st),
-            },
-            true,
-        ));
+        return Some(Stretch {
+            s0: a,
+            s1: b,
+            index: index_of(k, st),
+        });
     }
     if let Some((k, x)) = lap_of(s) {
         let base = s - x;
         let sets = &lap().wide_sets;
         if let Some(i) = sets.iter().position(|(a, b)| x >= *a && x < *b) {
-            return Some((
-                Stretch {
-                    s0: base + sets[i].0,
-                    s1: base + sets[i].1,
-                    // Apart from the stations' own numbers.
-                    index: 1_000_000 + k * sets.len() as u64 + i as u64,
-                },
-                true,
-            ));
+            return Some(Stretch {
+                s0: base + sets[i].0,
+                s1: base + sets[i].1,
+                // Apart from the stations' own numbers.
+                index: 1_000_000 + k * sets.len() as u64 + i as u64,
+            });
         }
     }
-    Some((
-        Stretch {
-            s0: s,
-            s1: s + 1.0,
-            index: u64::MAX,
-        },
-        false,
-    ))
+    None
 }
 
 #[cfg(test)]
@@ -1838,9 +1824,9 @@ mod tests {
         }
         let second = segs[2 + lap.pieces.len()].s_start();
         assert!((second - LAP_START - lap.len).abs() < 1e-6);
-        // No switch, no hazard, nothing forced.
+        // No switch, no hazard.
         assert!(track.switches().is_empty());
-        assert!(segs.iter().all(|g| g.hazards.is_empty() && !g.info.forced));
+        assert!(segs.iter().all(|g| g.hazards.is_empty()));
         // It keeps going down and never comes near itself.
         let pts: Vec<_> = segs
             .iter()

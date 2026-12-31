@@ -34,7 +34,7 @@ use bevy::log::{tracing, BoxedLayer};
 use bevy::prelude::*;
 use bevy_egui::{egui, EguiContexts, EguiPlugin, EguiPrimaryContextPass};
 use leafwing_input_manager::prelude::*;
-use minecart_gen::track::{Ahead, BranchKind, HazardKind, Side};
+use minecart_gen::track::{Ahead, HazardKind, Side};
 
 use super::camera::Showroom;
 use super::cart::{CartSim, CartStepSet, START_S};
@@ -305,21 +305,13 @@ fn snapshot(
     let here = track
         .track
         .segment_at(st.s)
-        .map(|seg| match seg.info.kind {
-            BranchKind::Trunk => format!(
+        .map(|seg| {
+            format!(
                 "{} ({:.0}–{:.0} m)",
                 seg.piece.name(),
                 seg.s_start(),
                 seg.s_end()
-            ),
-            kind => format!(
-                "{} [{} branch, rho {:.1}] ({:.0}–{:.0} m)",
-                seg.piece.name(),
-                kind.name(),
-                seg.info.rho,
-                seg.s_start(),
-                seg.s_end()
-            ),
+            )
         })
         .unwrap_or_else(|| "at the points".to_string());
     let _ = writeln!(
@@ -344,13 +336,9 @@ fn snapshot(
                 .routes()
                 .map(|(route, id)| {
                     let seg = track.track.segment_by_id(id);
-                    let kind = seg
-                        .and_then(|seg| seg.branch)
-                        .map_or("?", |b| b.kind.name());
-                    let rho = seg.map_or(0.0, |s| s.info.rho);
                     let default = seg.and_then(|s| s.branch).is_some_and(|b| b.default);
                     format!(
-                        "{} {kind} rho {rho:.1}{}",
+                        "{}{}",
                         route.name(),
                         if default { " [default]" } else { "" }
                     )
@@ -387,7 +375,6 @@ fn snapshot(
                     "one-sided gap, right rail missing"
                 }
                 HazardKind::FullGap => "full gap (jump)",
-                HazardKind::DeadEnd => "dead end (Trap)",
                 HazardKind::SideObstacle {
                     side: Side::Left, ..
                 } => "side obstacle on the left wall",
@@ -396,10 +383,7 @@ fn snapshot(
                 } => "side obstacle on the right wall",
                 HazardKind::Block {
                     kind: minecart_gen::track::BlockKind::BufferStop,
-                } => "buffer stop (Trap or closed lane)",
-                HazardKind::Block {
-                    kind: minecart_gen::track::BlockKind::Rockfall,
-                } => "rockfall (Trap)",
+                } => "buffer stop (closed lane)",
                 HazardKind::Block {
                     kind: minecart_gen::track::BlockKind::Boulder(_),
                 } => "boulder on both rails (closed lane)",

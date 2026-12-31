@@ -6,18 +6,15 @@
 use glam::DVec3;
 use minecart_gen::density::{DensityField, DensityParams};
 use minecart_gen::mesh::{chunks_touching, mesh_chunk_styled};
-use minecart_gen::track::{PlanParams, Planner, Track};
+use minecart_gen::track::varied;
 
 /// How far before and behind a face it is asked, metres.
 const BY: f64 = 0.04;
 
 #[test]
 fn the_rock_asked_for_is_the_rock_drawn() {
-    let mut track = Track::new();
-    let mut planner = Planner::new(1, PlanParams::default());
-    planner.plan_to(&mut track, 400.0);
-    let space = *planner.space();
-    let field = DensityField::new_with_space(&track, 1, DensityParams::default(), space.params);
+    let track = varied::run().1;
+    let field = DensityField::new(&track, 1, DensityParams::default());
     let cell = field.params.cell_size;
     let (mut faces, mut wrong, mut nearest_wrong) = (0usize, 0usize, 0usize);
     for s in [60.0, 150.0, 260.0] {

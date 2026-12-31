@@ -351,7 +351,6 @@ mod tests {
     use super::*;
     use glam::DVec3;
     use minecart_gen::space::SpaceLayout;
-    use minecart_gen::space::SpaceParams;
     use minecart_gen::track::{varied, PlanParams, Planner, Track};
 
     /// Sets stand only in timbered stretches, every 4 m, and the lamp snap lands on one.
@@ -404,13 +403,7 @@ mod tests {
         // timbers of at least 12 triangles each.
         let tris = m.count_vertices() / 3;
         assert!(tris >= 7 * 12, "{tris} triangles for one set");
-        let none = SpaceLayout::new(
-            1,
-            SpaceParams {
-                enabled: false,
-                ..SpaceParams::default()
-            },
-        );
+        let none = SpaceLayout::default();
         assert!(frame_s_near(near, &Opens::plain(&none)).is_none());
         let m = build_frames(
             seg,
@@ -430,7 +423,7 @@ mod tests {
     #[test]
     fn no_set_while_a_sibling_is_close() {
         // A switch at the beginning of the yard's timbered stretch.
-        let space = SpaceLayout::new(1, PlanParams::yard().space);
+        let space = SpaceLayout::new(PlanParams::yard().space);
         let st = (0..3000).find_map(|s| space.timbered_at(s as f64)).unwrap();
         let (_, track) = varied::switch_at(st.s0);
         let (mut checked, mut standing) = (0, 0);

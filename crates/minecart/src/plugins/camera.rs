@@ -784,8 +784,8 @@ mod tests {
     use minecart_gen::track::{PlanParams, Planner, Track};
 
     /// R10 item 21 and the user's "my camera keeps getting stuck inside the cart when I go to
-    /// make a note": through tunnels, timbered stretches, a sky cut and a hall of seed
-    /// 13466426571386268339, the showroom orbit started from the chase eye never comes within
+    /// make a note": through tunnels, timbered stretches and the halls of the yard,
+    /// the showroom orbit started from the chase eye never comes within
     /// 1.6 m of the cart (clear of the tub), on its first frame or after settling, and ends in air.
     #[test]
     fn the_note_camera_stays_out_of_the_cart() {
@@ -862,7 +862,7 @@ mod tests {
                 let w = field
                     .to_world(chunk.origin + DVec3::new(p[0] as f64, p[1] as f64, p[2] as f64));
                 let b = -field.density_smooth(w);
-                // R10: inside a cavern or a sky cut the field is no longer a distance (the
+                // R10: inside a cavern the field is no longer a distance (the
                 // slow roughness steepens it) and the walls are 10 m and more from the
                 // camera; the allowance is about the tunnel, so only vertices within the
                 // tube's reach of the track count.

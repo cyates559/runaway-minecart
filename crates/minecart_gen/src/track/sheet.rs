@@ -190,8 +190,7 @@ pub enum Thing {
 }
 
 /// On a lane: how far before a missing rail its ties begin to go missing, the roll rocks on one
-/// side ask for (degrees), and from and to what height over the rails they kill (the planner's
-/// own are `gap_tell_lead`, `phi_dodge` and the low side obstacle's).
+/// side ask for (degrees), and from and to what height over the rails they kill.
 const GAP_TELL: f64 = 8.0;
 const ROCKS_PHI: f64 = 25.0;
 const ROCKS_Y: (f64, f64) = (0.0, 0.28);

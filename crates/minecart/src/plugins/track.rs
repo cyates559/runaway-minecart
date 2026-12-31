@@ -3,9 +3,8 @@
 //! cart, and spawns one entity (rails, ties, greybox tube, lamps, dressing) per segment. At a
 //! fork the branches' tubes are merged into one widening cave. Hazards (R6) are drawn from the
 //! planner's records: a one-sided gap is a rail that stops (ties going missing before it, only
-//! the kept rail's half-ties inside it), a full gap is a lip where both rails end over a pit in
-//! the floor, and a Trap branch has sagging rails, ties askew, loose rocks, no lamps and a
-//! rubble pile closing its end.
+//! the kept rail's half-ties inside it), and a full gap is a lip where both rails end over a pit
+//! in the floor.
 
 use bevy::prelude::*;
 use glam::DVec3;
@@ -16,9 +15,7 @@ use minecart_gen::track::{
 use std::collections::{HashMap, VecDeque};
 
 use super::cart::CartSim;
-use super::hazard_dress::{
-    chunk_props, is_trap, pit_depth, tie_state, trap_rail_offset, wall_s, TieState,
-};
+use super::hazard_dress::{chunk_props, pit_depth, tie_state, TieState};
 use super::input::InputSet;
 use super::lighting::{LAMP_COLOR, LAMP_HEIGHT, LAMP_INTENSITY, LAMP_RANGE, LAMP_SPACING};
 use super::meshes::{flat_material, jitter, jittered_grey, FlatMesh};
@@ -486,11 +483,6 @@ fn maintain_track(
                         pending.extend(chunks_of(seg));
                     }
                 }
-                let kind = sw
-                    .branch(res.route)
-                    .and_then(|id| track.segment_by_id(id))
-                    .and_then(|seg| seg.branch)
-                    .map_or("", |b| b.kind.name());
                 let arrow = match res.route {
                     Route::Left => "<<< ",
                     Route::Straight => "^^^ ",
@@ -498,14 +490,11 @@ fn maintain_track(
                 };
                 flash.text = if res.by_default {
                     format!(
-                        "LOCKED {arrow}{} , the default route ({kind})",
+                        "LOCKED {arrow}{} , the default route",
                         res.route.name().to_uppercase()
                     )
                 } else {
-                    format!(
-                        "LOCKED {arrow}{} by lean ({kind})",
-                        res.route.name().to_uppercase()
-                    )
+                    format!("LOCKED {arrow}{} by lean", res.route.name().to_uppercase())
                 };
                 flash.until = cart.run_time + FLASH_SECS;
                 // The lock diagnostic: what the stick and the lean past balance were doing
@@ -526,7 +515,7 @@ fn maintain_track(
                     hist.join(" ")
                 );
                 info!(
-                    "switch at s = {:.0} m (decided at {decide:.1} m, run time {:.1} s): {} branch ({kind}){} with lean {lean:+.2}; {} segment(s) dropped, {} cut, {} planned",
+                    "switch at s = {:.0} m (decided at {decide:.1} m, run time {:.1} s): {} branch{} with lean {lean:+.2}; {} segment(s) dropped, {} cut, {} planned",
                     sw.frog_s,
                     cart.run_time,
                     res.route.name(),
@@ -1460,7 +1449,7 @@ fn spawn_chunk(
                 (samples[samples.len() - 1].s >= seg.s_end() - 1e-9 && seg.ends_dead()).then(
                     || {
                         let f = seg.eval(seg.s_end());
-                        f.pos + f.tangent * wall_s(seg)
+                        f.pos + f.tangent
                     },
                 ),
             ),
@@ -1766,7 +1755,7 @@ fn build_lamps(
         let nominal = k as f64 * LAMP_SPACING;
         k += 1;
         let side = if k % 2 == 0 { 1.0 } else { -1.0 };
-        // Where this lamp hangs: a set's post or a wall; none in a sky cut, and a hall's lamps
+        // Where this lamp hangs: a set's post or a wall; a hall's lamps
         // stand on its bents (below).
         let open = space.open_kind(seg, nominal);
         let framed = frame_s_near(nominal, space);
@@ -1872,8 +1861,8 @@ fn build_lamps(
             let under = TIE_UNDERSIDE - 0.12;
             let top = foot + post_up * (LAMP_HEIGHT + 0.25 - under);
             let base = foot + post_up * (LAMP_HEIGHT - under) - post_right * (side * 0.08);
-            // No post on a fork piece's merged span or a Trap (as for the housing below).
-            if is_trap(seg) || sibling.is_some_and(|sib| !sib.is_default || sib.contains(base, s)) {
+            // No post on a fork piece's merged span (as for the housing below).
+            if sibling.is_some_and(|sib| !sib.is_default || sib.contains(base, s)) {
                 continue;
             }
             beam(
@@ -1908,13 +1897,11 @@ fn build_lamps(
             wall,
         } = spot;
         // No lamp on a wall that the fork merged away (it would float inside the other tube),
-        // none at all on the non-default branch's fork piece (the lit way is the default), and
-        // none along a Trap branch (SPEC §5.4: the tell from the frog on, R6).
+        // none at all on the non-default branch's fork piece (the lit way is the default).
         // A wide set's posts stand outside all the tracks, whoever's tube they are in.
         let on_wide_set = seg.sets.is_some_and(|w| s >= w.s0 && s < w.s1);
         // Nor where the other line's tunnel opens at a level crossing.
-        if is_trap(seg)
-            || at_crossing(seg, s, TUBE_RADIUS + 0.5)
+        if at_crossing(seg, s, TUBE_RADIUS + 0.5)
             || (!on_wide_set && sibling.is_some_and(|sib| !sib.is_default || sib.contains(base, s)))
         {
             continue;
@@ -1997,14 +1984,9 @@ pub fn level_basis(tangent: DVec3) -> (DVec3, DVec3) {
 }
 
 /// Ring of tube points around a sample: an arc above the floor line plus the floor midpoint, so
-/// the loop closes with two flat floor quads.
-pub fn tube_ring(pos: DVec3, tangent: DVec3) -> Vec<DVec3> {
-    tube_ring_pit(pos, tangent, 0.0)
-}
-
-/// [`tube_ring`] with the floor dropped by `pit` metres (the chasm under a full gap, R6): the
-/// floor midpoint and the two floor-chord ends sink by the full depth, their neighbours by
-/// half, so the pit reads as a trench the width of the floor.
+/// the loop closes with two flat floor quads. The floor is dropped by `pit` metres (the chasm
+/// under a full gap, R6): the floor midpoint and the two floor-chord ends sink by the full depth,
+/// their neighbours by half, so the pit reads as a trench the width of the floor.
 pub fn tube_ring_pit(pos: DVec3, tangent: DVec3, pit: f64) -> Vec<DVec3> {
     let (right, up) = level_basis(tangent);
     let centre = pos + up * TUBE_AXIS_HEIGHT;
@@ -2171,41 +2153,11 @@ fn build_tube(
             if pa[k] && pa[k2] && pb[k] && pb[k2] {
                 continue;
             }
-            // A Trap's tunnel is darker and browner from the frog on: the collapse is
-            // visible in the rock itself, not only in the track (R6 tell).
-            let color = if is_trap(seg) {
-                let g = (0.34 + 0.05 * jitter(seg.id.0, r as u64, k as u64)).clamp(0.0, 1.0);
-                Color::srgb(g * 1.04, g * 0.96, g * 0.88)
-            } else {
-                jittered_grey(0.5, 0.06, seg.id.0, r as u64, k as u64)
-            };
+            let color = jittered_grey(0.5, 0.06, seg.id.0, r as u64, k as u64);
             m.quad(a[k], a[k2], b[k2], b[k], color, toward);
         }
     }
-    // A stub simply ends: the tunnel runs on into the dark (user, R5: no need for a wall). A
-    // Trap's collapsed end is closed by a dark wall (R6; the rock's scree slope with terrain).
-    let is_end_chunk = samples[samples.len() - 1].s >= seg.s_end() - 1e-9;
-    if is_end_chunk && seg.ends_dead() && seg.hazards.iter().any(|h| h.kind == HazardKind::DeadEnd)
-    {
-        let f = seg.eval(seg.s_end());
-        let wall_s = wall_s(seg);
-        let ring: Vec<Vec3> = tube_ring(f.pos + f.tangent * wall_s, f.tangent)
-            .into_iter()
-            .map(|p| offset.render(p))
-            .collect();
-        let last: Vec<Vec3> = rings[rings.len() - 1].0.clone();
-        let (_, up) = level_basis(f.tangent);
-        let axis_w = offset.render(f.pos + f.tangent * wall_s + up * TUBE_AXIS_HEIGHT);
-        let toward = (rings[rings.len() - 1].1 + axis_w) * 0.5;
-        let n = ring.len();
-        for k in 0..n {
-            let k2 = (k + 1) % n;
-            let color = jittered_grey(0.42, 0.06, seg.id.0, 9000 + k as u64, 1);
-            m.quad(last[k], last[k2], ring[k2], ring[k], color, toward);
-        }
-        let dark = jittered_grey(0.16, 0.04, seg.id.0, 9001, 2);
-        m.polygon(&ring, dark, axis_w - f.tangent.as_vec3() * 10.0);
-    }
+    // A stub simply ends: the tunnel runs on into the dark (user, R5: no need for a wall).
     m.build()
 }
 
@@ -2293,7 +2245,6 @@ pub(super) fn build_rails(
         let len = (dx * dx + dy * dy).sqrt().max(1e-9);
         (dy / len, -dx / len)
     };
-    let dead_end = seg.ends_dead() && seg.hazards.iter().any(|h| h.kind == HazardKind::DeadEnd);
     for (si, side) in [-1.0, 1.0].into_iter().enumerate() {
         let x0 = side * GAUGE_HALF;
         // Where this rail is missing (R6 gap hazards, and a switch's inner rail before it is
@@ -2336,10 +2287,7 @@ pub(super) fn build_rails(
                 .enumerate()
                 .map(|(r, &s)| {
                     let f = seg.eval(s);
-                    let (mut dx, mut dy) = rail_wobble(s, side);
-                    let (kx, ky) = trap_rail_offset(seg, s, side);
-                    dx += kx;
-                    dy += ky;
+                    let (dx, dy) = rail_wobble(s, side);
                     let rr = (s * 2.0).round() as u64;
                     let nick = jitter(seg.id.0, rr, 11 + si as u64) > 1.0 - 2.0 * RAIL_NICK_CHANCE;
                     let pts = profile
@@ -2392,9 +2340,7 @@ pub(super) fn build_rails(
             if gaps.iter().any(|&(_, b)| (s_first - b).abs() < 1e-6) {
                 cap(&mut m, &rings[0].0, s_first, false);
             }
-            if gaps.iter().any(|&(a, _)| (s_last - a).abs() < 1e-6)
-                || (dead_end && (s_last - seg.s_end()).abs() < 1e-6)
-            {
+            if gaps.iter().any(|&(a, _)| (s_last - a).abs() < 1e-6) {
                 cap(&mut m, &rings[rings.len() - 1].0, s_last, true);
             }
         }
@@ -2478,7 +2424,7 @@ pub(super) fn build_ties(
     for (kk, s, over) in ties {
         let rnd = |n: u64| jitter(seg.id.0, kk, n) as f64;
         // Hazard tells (R6): ties go missing before a one-sided gap, only the kept rail's half
-        // remains inside it, and a Trap branch's ties are gone or askew.
+        // remains inside it.
         let mut state = tie_state(seg, s, kk);
         // Over timber a bite runs through the ties: each one snapped along its round edge.
         let bite = bites.iter().find(|b| s >= b.s0 - 0.3 && s < b.s1 + 0.3);
@@ -2760,7 +2706,7 @@ pub(super) fn build_switch_stand(
 }
 
 /// The hazard dressing of a chunk: the switch stand at a switch's points, the side obstacles
-/// and a Trap's buffer stop. The floor-sitting props stand on the ground the field finds.
+/// and the buffer stops. The floor-sitting props stand on the ground the field finds.
 #[allow(clippy::too_many_arguments)]
 fn build_dressing(
     seg: &Segment,
@@ -2790,7 +2736,7 @@ fn build_dressing(
         }
     }
     let ground = |s: f64, x: f64| super::ballast::ground_at(seg, s, x, field, space, floor);
-    // R7: side obstacles (beams and rock spurs on the wall) and a Trap's buffer stop, as
+    // R7: side obstacles (beams and rock spurs on the wall) and the buffer stops, as
     // oriented boxes in world space (the same boxes become the crash colliders).
     for prop in chunk_props(seg, s_lo, s_hi, &ground) {
         let (r, g, b) = prop.color;
@@ -2957,18 +2903,11 @@ mod tests {
     use super::*;
     use bevy::render::mesh::VertexAttributeValues;
     use minecart_gen::space::SpaceLayout;
-    use minecart_gen::space::SpaceParams;
     use minecart_gen::track::{varied, NodeKind};
 
     /// A layout with no open spans (the tests below look at the tunnel pieces).
     fn no_space() -> SpaceLayout {
-        SpaceLayout::new(
-            1,
-            SpaceParams {
-                enabled: false,
-                ..SpaceParams::default()
-            },
-        )
+        SpaceLayout::default()
     }
 
     /// Switches are drawn as a turnout set to nothing in particular (user, 2026-12-15): every
@@ -3104,7 +3043,7 @@ mod tests {
             let opens = Opens::new(&space, Some(halls));
             for seg in track.segments() {
                 let stretches = opens.caverns(seg, seg.s_start(), seg.s_end());
-                if stretches.is_empty() || is_trap(seg) {
+                if stretches.is_empty() {
                     continue;
                 }
                 for chunk in chunks_of(seg) {
@@ -3639,9 +3578,10 @@ mod tests {
                 DensityField::new_with_space(&track, seed, DensityParams::default(), space.params);
             let opens = Opens::new(&space, Some(&field.carve.halls));
             // Pieces clear of a fork's merged tubes (the lamp rules there need the siblings).
-            for seg in track.segments().filter(|sg| {
-                sg.branch.is_none() && !is_trap(sg) && sg.end_node.kind == NodeKind::Continue
-            }) {
+            for seg in track
+                .segments()
+                .filter(|sg| sg.branch.is_none() && sg.end_node.kind == NodeKind::Continue)
+            {
                 let stretches = opens.caverns(seg, seg.s_start(), seg.s_end());
                 for chunk in chunks_of(seg) {
                     let samples = &seg.samples[chunk.first..=chunk.last];
@@ -4220,7 +4160,7 @@ mod tests {
             let toward = sib.segs[0].eval(s5).pos - seg.eval(s5).pos;
             let f0 = seg.eval(first.s);
             let (right, _) = level_basis(f0.tangent);
-            let orig = tube_ring(f0.pos, f0.tangent);
+            let orig = tube_ring_pit(f0.pos, f0.tangent, 0.0);
             let n = orig.len();
             let mut pushed_toward = 0;
             let mut pushed_away = 0;
@@ -4401,7 +4341,7 @@ mod hazard_tests {
         let mid = (hz.s0 + hz.s1) * 0.5;
         let f = seg.eval(mid);
         let ring = tube_ring_pit(f.pos, f.tangent, pit_depth(&seg, mid));
-        let plain = tube_ring(f.pos, f.tangent);
+        let plain = tube_ring_pit(f.pos, f.tangent, 0.0);
         assert!(ring[ring.len() - 1].y < plain[plain.len() - 1].y - 2.0);
         assert_eq!(pit_depth(&seg, hz.s0 - 5.0), 0.0);
     }

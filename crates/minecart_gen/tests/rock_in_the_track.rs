@@ -1,5 +1,5 @@
-//! No rock stands up into the ties, on any lap of the yard and in the mines of a few seeds (user,
-//! 2026-12-24: "Timbers/rails Clipping through dirt/rock"; the rock is drawn in steps of a grid
+//! No rock stands up into the ties, on any lap of the yard, on a run of every kind of piece and
+//! in the places of the mine (user, 2026-12-24: "Timbers/rails Clipping through dirt/rock"; the rock is drawn in steps of a grid
 //! cell, so a floor asked for right under the timber climbs over the ties of a sloping track).
 
 use std::collections::{BTreeSet, HashMap};
@@ -10,12 +10,12 @@ use minecart_gen::density::{
 };
 use minecart_gen::mesh::{chunks_touching, mesh_chunk_styled, BlockClass, Field};
 use minecart_gen::timber::TIE_UNDERSIDE;
-use minecart_gen::track::{Frame, PlanParams, Planner, Track};
+use minecart_gen::track::{varied, Frame, PlanParams, Planner, Track};
 use minecart_gen::yard;
 
 /// The places found when this check was first made (2026-12-24), still to be mended: how many on
-/// a lap or in a mine. Whoever mends one takes it off here; none is ever added.
-const KNOWN: &[(&str, usize)] = &[("yard", 3), ("reaches", 1), ("mine 42", 1)];
+/// a lap. Whoever mends one takes it off here; none is ever added.
+const KNOWN: &[(&str, usize)] = &[("yard", 3), ("reaches", 1)];
 
 fn known(name: &str) -> usize {
     KNOWN.iter().find(|k| k.0 == name).map_or(0, |k| k.1)
@@ -106,14 +106,10 @@ fn rock_in_ties(track: &Track, field: &DensityField, end: f64) -> Vec<(f64, f64,
     out
 }
 
-fn look(name: &str, seed: u64, params: PlanParams, end: f64) -> usize {
-    let in_yard = params.yard;
-    let mut track = Track::new();
-    let mut planner = Planner::new(seed, params);
-    planner.plan_to(&mut track, end + 100.0);
-    let space = *planner.space();
-    let field = DensityField::new_with_space(&track, seed, DensityParams::default(), space.params);
-    let found = rock_in_ties(&track, &field, end);
+fn look(name: &str, planner: &Planner, track: &Track, seed: u64, end: f64) -> usize {
+    let space = planner.space().params;
+    let field = DensityField::new_with_space(track, seed, DensityParams::default(), space);
+    let found = rock_in_ties(track, &field, end);
     for (s, y, p) in &found {
         let on = track.drawn_segments().find(|g| {
             !g.stub && *s >= g.s_start() && *s <= g.s_end() && g.eval(*s).pos.distance(*p) < 2.0
@@ -122,7 +118,9 @@ fn look(name: &str, seed: u64, params: PlanParams, end: f64) -> usize {
             let to_end = (s - g.s_start()).min(g.s_end() - s);
             (g.piece, segment_timbered(g), to_end.round())
         });
-        let station = in_yard.then(|| yard::station_at(*s).map(|(st, a, _)| (st.name, s - a)));
+        let station = space
+            .yard
+            .then(|| yard::station_at(*s).map(|(st, a, _)| (st.name, s - a)));
         println!(
             "{name}: rock in the ties at {s:.1} m, {y:.2} over the rails, {p:.0}: piece, on timber, metres from its end {what:?}; station {station:?}"
         );
@@ -135,7 +133,9 @@ fn no_rock_stands_in_the_ties_of_any_lap() {
     if let Ok(name) = std::env::var(LAP) {
         assert!(yard::use_lap(&name));
         let end = yard::LAP_START + yard::lap().len;
-        let found = look(&name, 1, PlanParams::lap(), end);
+        let (mut planner, mut track) = (Planner::new(1, PlanParams::lap()), Track::new());
+        planner.plan_to(&mut track, end + 100.0);
+        let found = look(&name, &planner, &track, 1, end);
         println!("{name} looked at: {found}.");
         return;
     }
@@ -169,27 +169,12 @@ fn no_rock_stands_in_the_ties_of_any_lap() {
 }
 
 #[test]
-fn no_rock_stands_in_the_ties_of_a_mine() {
-    // The seeds of the app's realism tests, and three more.
-    let seeds = [
-        13466426571386268339,
-        14519638718076575443,
-        1,
-        4,
-        7,
-        11,
-        23,
-        42,
-    ];
-    std::thread::scope(|scope| {
-        for seed in seeds {
-            scope.spawn(move || {
-                let name = format!("mine {seed}");
-                let found = look(&name, seed, PlanParams::default(), 3000.0);
-                assert_eq!(found, known(&name), "{name}: places with rock in the ties");
-            });
-        }
-    });
+fn no_rock_stands_in_the_ties_of_the_run() {
+    let (planner, track) = varied::run();
+    for seed in [1, 4, 7, 11, 23, 42] {
+        let found = look("the run", &planner, &track, seed, f64::INFINITY);
+        assert_eq!(found, 0, "seed {seed}: places with rock in the ties");
+    }
 }
 
 /// The same in the places of the new mine. (The dirt under gravel came up 8 cm on 2026-12-26,

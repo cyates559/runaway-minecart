@@ -1,5 +1,5 @@
 //! The fault hunt (`notes/rounds/faults.md`): what the user catches on a ride, looked for in
-//! everything the game draws on a lap of the yard or in a mine (`drawn.rs`). Each kind of fault
+//! everything the game draws on a lap of the yard or on the run (`drawn.rs`). Each kind of fault
 //! is a function over a stretch as the game shows it: timbers as boxes, rock as the mesh and
 //! as the field the mesh is made from.
 //!
@@ -7,7 +7,7 @@
 //! MINECART_HUNT=transitions cargo test -p minecart a_hunt -- --nocapture
 //! ```
 //!
-//! lists every finding of a lap (or of `mine:<seed>`) with its place, writes them to
+//! lists every finding of a lap (or of `run:<seed>`) with its place, writes them to
 //! `screenshots/faults/hunt/<name>.tsv`, and shoots two pictures of the first few of each kind
 //! that a rider can see, a ring round the place (`MINECART_HUNT_SHOTS`, how many of a kind: 6;
 //! `MINECART_HUNT_KIND`, one kind only; `MINECART_HUNT_FROM` and `_TO`, a part of the track).
@@ -17,7 +17,7 @@ use std::collections::HashMap;
 use glam::DVec3;
 use minecart_gen::camera::par_rows;
 use minecart_gen::chain::overlap;
-use minecart_gen::density::{gap_pit_depth, scree_start};
+use minecart_gen::density::gap_pit_depth;
 use minecart_gen::supports::clearance;
 use minecart_gen::timber::{Beam, STRINGER_W, TIE_UNDERSIDE};
 use minecart_gen::track::{Frame, SegmentId};
@@ -686,11 +686,8 @@ impl Ways {
         for seg in w.track.segments().filter(|g| !g.stub) {
             let mut s = seg.s_start().max(a);
             while s <= seg.s_end().min(b) {
-                // No cart rides past a rockfall's face, and none over a pit's middle on rails.
-                if scree_start(seg).is_none_or(|s0| s < s0) {
-                    let f = seg.eval(s);
-                    cells.entry(cell(f.pos)).or_default().push((seg.id, s, f));
-                }
+                let f = seg.eval(s);
+                cells.entry(cell(f.pos)).or_default().push((seg.id, s, f));
                 s += 0.5;
             }
         }
@@ -1069,7 +1066,7 @@ fn a_hunt() {
         return;
     };
     let var = |key: &str| std::env::var(key).ok().and_then(|v| v.parse::<f64>().ok());
-    let mut w = World::of(&name, var("MINECART_HUNT_END").unwrap_or(3000.0));
+    let mut w = World::of(&name);
     // A part of it only, and pictures of one kind only.
     w.from = var("MINECART_HUNT_FROM").unwrap_or(w.from);
     w.end = var("MINECART_HUNT_TO").unwrap_or(w.end);
@@ -1119,24 +1116,16 @@ const GATE: [&str; 9] = [
     "beam off the ties",
 ];
 
-/// What is still there, to be mended or asked about (`notes/rounds/faults.md`): lap or mine,
+/// What is still there, to be mended or asked about (`notes/rounds/faults.md`): lap,
 /// kind, how many. Whoever mends one takes it off here; none is ever added.
-const KNOWN: &[(&str, &str, usize)] = &[
-    ("transitions", "foot in the air", 2),
-    ("mine:13466426571386268339", "foot in the air", 1),
-    ("mine:4", "timber through timber", 1),
-    ("mine:11", "foot in the air", 2),
-    ("mine:11", "afloat", 1),
-];
+const KNOWN: &[(&str, &str, usize)] = &[("transitions", "foot in the air", 2)];
 
-/// The gate's kinds on a lap or in a mine, as one line: found, and known.
+/// The gate's kinds on a lap or on the run, as one line: found, and known.
 fn tally(name: &str, found: &[Finding]) -> (String, String) {
     let line = |n: &dyn Fn(&str) -> usize| {
         // (On the yard's laps the stacked trestle's joints count as these.)
-        let mines = name
-            .starts_with("mine:")
-            .then_some(&"timber through timber");
-        let parts: Vec<String> = (GATE.iter().chain(mines))
+        let run = (name.starts_with("run:")).then_some(&"timber through timber");
+        let parts: Vec<String> = (GATE.iter().chain(run))
             .filter(|k| n(k) > 0)
             .map(|k| format!("{k} {}", n(k)))
             .collect();
@@ -1148,9 +1137,9 @@ fn tally(name: &str, found: &[Finding]) -> (String, String) {
     )
 }
 
-/// The timber of a lap or a mine, by the rock's field (no mesh: a few seconds).
+/// The timber of a lap or the run, by the rock's field (no mesh: a few seconds).
 fn timber_faults(name: &str) -> (String, String) {
-    let mut w = World::of(name, 3000.0);
+    let mut w = World::of(name);
     let found = hunt(&mut w, 0, None);
     for f in found.iter().filter(|f| GATE.contains(&f.kind)) {
         let place = (w.track.segment_by_id(f.seg)).map_or(String::new(), |g| w.place(g, f.s));
@@ -1202,26 +1191,13 @@ fn no_timber_fault_on_any_lap() {
     assert!(faults.is_empty(), "{faults:?}");
 }
 
-/// The same in the mines of the app's realism tests and nine more seeds.
+/// The same on the run of every kind of piece, through the rock of eight seeds.
 #[test]
-fn no_timber_fault_in_a_mine() {
-    let seeds = [
-        13466426571386268339u64,
-        14519638718076575443,
-        1,
-        4,
-        7,
-        11,
-        23,
-        42,
-        // (A jump inside a cavern at 797 m; a switch inside one at 797 and at 850 m.)
-        101,
-        105,
-        113,
-    ];
+fn no_timber_fault_on_the_run() {
+    let seeds = [1, 4, 7, 11, 23, 42, 101, 105];
     let wrong: Vec<String> = std::thread::scope(|scope| {
         let runs: Vec<_> = seeds
-            .map(|seed| scope.spawn(move || timber_faults(&format!("mine:{seed}"))))
+            .map(|seed| scope.spawn(move || timber_faults(&format!("run:{seed}"))))
             .into_iter()
             .collect();
         (runs.into_iter())
@@ -1234,14 +1210,14 @@ fn no_timber_fault_in_a_mine() {
 }
 
 /// What the rock's field and its mesh say at a place, and whose carve the air under it is:
-/// `MINECART_PROBE=mine:1 MINECART_PROBE_S=990 cargo test -p minecart a_probe -- --nocapture`.
+/// `MINECART_PROBE=run:1 MINECART_PROBE_S=990 cargo test -p minecart a_probe -- --nocapture`.
 #[test]
 fn a_probe() {
     let Ok(name) = std::env::var("MINECART_PROBE") else {
         return;
     };
     let s: f64 = std::env::var("MINECART_PROBE_S").unwrap().parse().unwrap();
-    let mut w = World::of(&name, s + 300.0);
+    let mut w = World::of(&name);
     w.focus(s, s);
     for seg in (w.track.drawn_segments()).filter(|g| g.contains(s) || g.contains(s - 3.0)) {
         let f = seg.eval(s.clamp(seg.s_start(), seg.s_end()));
@@ -1342,8 +1318,8 @@ fn a_probe() {
                     .segment_by_id(n.seg)
                     .map(|g| format!("{:?}", g.piece));
                 by.push((n.s, d, format!(
-                    "{on:?} at {:.0?} radius {:.1} floor {:.1} axis {:.1} slot {:.1} open top {} big {:.2} live {}",
-                    n.pos, n.radius, n.floor, n.axis, n.slot_hw, n.open_top, n.big, n.live
+                    "{on:?} at {:.0?} radius {:.1} floor {:.1} axis {:.1} slot {:.1} big {:.2} live {}",
+                    n.pos, n.radius, n.floor, n.axis, n.slot_hw, n.big, n.live
                 )));
             }
         }

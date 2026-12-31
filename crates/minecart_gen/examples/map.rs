@@ -576,7 +576,7 @@ fn yard_pictures(out: &str, views: bool, only: Option<usize>, reaches: bool) {
     let end = yard::LAP_START + lap.len;
     while s < end {
         s += 10.0;
-        r.ride("", s);
+        r.ride(s);
         // (One station alone: no count of the ride's triangles, and no ride past its view.)
         if only.is_none() {
             for c in r.held.keys() {

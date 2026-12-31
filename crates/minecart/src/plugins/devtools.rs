@@ -535,7 +535,7 @@ fn log_hitches(
 /// `--autobrake a-b`: hold the brake fully between `a` and `b` seconds of run time;
 /// `--autolean a-b:u`: hold lean `u` in that window; `--bot`: the fairness bot (R6,
 /// `minecart_sim::bot`) drives whenever no `--autolean` window is active: it balances curves,
-/// lifts for one-sided gaps, flies full gaps and leans away from Trap defaults.
+/// lifts for one-sided gaps, flies full gaps and leans away from closed lanes.
 fn scripted_input(
     time: Res<Time>,
     cli: Res<CliOptions>,

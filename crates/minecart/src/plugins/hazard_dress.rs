@@ -1,18 +1,17 @@
 //! Hazard dressing shared by the track renderer and the crash colliders (R6, SPEC §7.2 tells):
-//! the pit under a full gap, the sag of a Trap's rails and the state of each tie (missing,
-//! broken, tilted), the side obstacles and the buffer stop. No loose rocks since 2026-12-18
-//! (user: "remove all the square blocks ... from rubble from all obstacles and traps... they
-//! don't fit with the world"): a Trap's dead end and its rockfall are closed by the rock
-//! itself (`minecart_gen::density::scree_start`). Everything is a deterministic function of the segment,
-//! so the drawn geometry and the colliders agree.
+//! the pit under a full gap and the state of each tie (missing, broken, tilted), the side
+//! obstacles and the buffer stop. No loose rocks since 2026-12-18 (user: "remove all the square
+//! blocks ... from rubble from all obstacles and traps... they don't fit with the world").
+//! Everything is a deterministic function of the segment, so the drawn geometry and the
+//! colliders agree.
 
 use glam::DVec3;
 use minecart_gen::bite::{Bite, LEAST_GAP};
 use minecart_gen::fallen::Fall;
 use minecart_gen::rocks::{Lump, Spec};
 use minecart_gen::track::{
-    look_of, BlockKind, Boulder, BranchKind, Fallen, HazardKind, Mangled, RailEnd, Segment, Show,
-    Side, CART_LENGTH,
+    look_of, BlockKind, Boulder, Fallen, HazardKind, Mangled, RailEnd, Segment, Show, Side,
+    CART_LENGTH,
 };
 
 use super::meshes::jitter;
@@ -21,50 +20,12 @@ pub fn pit_depth(seg: &Segment, s: f64) -> f64 {
     minecart_gen::density::gap_pit_depth(seg, s)
 }
 
-pub fn is_trap(seg: &Segment) -> bool {
-    seg.info.kind == BranchKind::Trap
-}
-
 fn rnd(seg: &Segment, a: u64, b: u64) -> f64 {
     jitter(seg.id.0, a, b) as f64
 }
 
-/// How the cart sits on a Trap's ruined rails at `s`: lateral and vertical offset of the
-/// rail-plane point between the wheels and the roll the two rails' sag difference gives
-/// (radians, positive lifts the left side like the sim's φ). Zero off a Trap. The cart's
-/// visual pose adds this so it rides the drawn rails instead of floating above the planned
-/// centreline (user, R6: "it slowly starts to feel like it's not on the track anymore").
-pub fn rail_ride_offset(seg: &Segment, s: f64, gauge_half: f64) -> (f64, f64, f64) {
-    let (lx, ly) = trap_rail_offset(seg, s, -1.0);
-    let (rx, ry) = trap_rail_offset(seg, s, 1.0);
-    let roll = ((ry - ly) / (2.0 * gauge_half)).atan();
-    ((lx + rx) * 0.5, (ly + ry) * 0.5, roll)
-}
-
-/// Vertical sag and lateral kink of a Trap branch's rail at `s` (zero elsewhere): the track
-/// past the frog is visibly ruined.
-pub fn trap_rail_offset(seg: &Segment, s: f64, side: f64) -> (f64, f64) {
-    if !is_trap(seg) {
-        return (0.0, 0.0);
-    }
-    use std::f64::consts::TAU;
-    let dead_end = seg
-        .hazards
-        .iter()
-        .find(|h| h.kind == HazardKind::DeadEnd)
-        .map(|h| h.s0)
-        .unwrap_or(seg.s_start());
-    // Ramps in over the first 6 m past the frog so the rails still meet the trunk's.
-    let fade = ((s - dead_end) / 6.0).clamp(0.0, 1.0);
-    let sag = -0.055 * (1.0 - (s / 5.3 * TAU + side * 1.1).cos()) * 0.5
-        - 0.035 * (1.0 - (s / 2.9 * TAU - side * 0.7).cos()) * 0.5;
-    let kink = 0.03 * (s / 4.1 * TAU + side * 2.3).sin();
-    (kink * fade, sag * fade)
-}
-
 /// What is left of the tie at `s` (tie index `k`): the one-sided gap's tell is the ties going
-/// missing from `tell_s` on, and only the kept rail's half remains inside the gap; a Trap
-/// branch loses a third of its ties and the rest lie askew.
+/// missing from `tell_s` on, and only the kept rail's half remains inside the gap.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum TieState {
     Normal,
@@ -154,71 +115,10 @@ pub fn tie_state(seg: &Segment, s: f64, k: u64) -> TieState {
             };
         }
     }
-    if is_trap(seg) {
-        let dead_end = seg
-            .hazards
-            .iter()
-            .find(|h| h.kind == HazardKind::DeadEnd)
-            .map(|h| h.s0)
-            .unwrap_or(seg.s_start());
-        if s > dead_end + 0.5 {
-            let r = rnd(seg, k, 73).abs();
-            if r < 0.4 {
-                return TieState::Missing;
-            }
-            if r < 0.55 {
-                return TieState::Half(if rnd(seg, k, 74) > 0.0 {
-                    Side::Left
-                } else {
-                    Side::Right
-                });
-            }
-            return TieState::Askew {
-                yaw: 0.16 * rnd(seg, k, 75),
-                sink: 0.02 * rnd(seg, k, 76).abs(),
-            };
-        }
-    }
     TieState::Normal
 }
 
-// ---- R7: side obstacles, Trap endings (buffer stop, rockfall) ----
-
-/// How a Trap's dead end is closed (R7, SPEC §7.2 "Center block / buffer stop"): the rails run
-/// off into the rock (R6), a buffer stop where they end, or a rockfall across them.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Ending {
-    Collapse,
-    BufferStop,
-    Rockfall,
-}
-
-/// The ending of a Trap tail, `None` for every other segment.
-pub fn ending(seg: &Segment) -> Option<Ending> {
-    if !seg.ends_dead() || !seg.hazards.iter().any(|h| h.kind == HazardKind::DeadEnd) {
-        return None;
-    }
-    for h in &seg.hazards {
-        if let HazardKind::Block { kind } = h.kind {
-            return Some(match kind {
-                BlockKind::BufferStop => Ending::BufferStop,
-                BlockKind::Rockfall | BlockKind::Boulder(_) => Ending::Rockfall,
-                BlockKind::RailsEnd(_) | BlockKind::Tnt(_) => Ending::Collapse,
-            });
-        }
-    }
-    Some(Ending::Collapse)
-}
-
-/// Where the greybox tube's dark wall closes the tunnel past the end of the rails: just
-/// behind a buffer stop, a metre past the rails otherwise (the rock's scree slope starts at
-/// the rails' end or before it).
-pub fn wall_s(seg: &Segment) -> f64 {
-    match ending(seg) {
-        Some(Ending::BufferStop) => 2.5,
-        _ => 1.0,
-    }
-}
+// ---- R7: side obstacles and buffer stops ----
 
 /// An oriented box in world space (centre and half-extent vectors) with a flat colour: the
 /// drawn geometry and the crash collider of a beam, a rock spur or a buffer stop.
@@ -366,10 +266,9 @@ pub fn obstacle_props(seg: &Segment, s_lo: f64, s_hi: f64) -> Vec<Prop> {
     props
 }
 
-/// The buffer stops that close a Trap tail (R7) or a lane of several side by side: two posts on the ties, a head beam across the
-/// rails with a steel plate on its face, and two braces back to the floor. Its face is where
-/// the cart's front stops (on a Trap `BUFFER_STOP_BACK` before the end of the rails; a lane's
-/// rails run on behind it).
+/// The buffer stops that close a lane of several side by side (R7): two posts on the ties, a
+/// head beam across the rails with a steel plate on its face, and two braces back to the floor.
+/// Its face is where the cart's front stops; the lane's rails run on behind it.
 pub fn buffer_stop_props(
     seg: &Segment,
     s_lo: f64,
@@ -393,8 +292,8 @@ fn stop_faces(seg: &Segment, s_lo: f64, s_hi: f64) -> impl Iterator<Item = f64> 
         .filter(move |face| *face >= s_lo && *face < s_hi)
 }
 
-/// The buffer stops that close a lane of several side by side: these carry a red lantern. A
-/// Trap's has none, it is to be read from the track.
+/// The buffer stops that close a lane of several side by side: these carry a red
+/// lantern.
 pub fn closed_lane_stops(seg: &Segment, s_lo: f64, s_hi: f64) -> impl Iterator<Item = f64> + '_ {
     stop_faces(seg, s_lo, s_hi).filter(|_| seg.show == Show::Drawn)
 }
@@ -489,7 +388,7 @@ fn buffer_stop(seg: &Segment, face: f64, ground: &dyn Fn(f64, f64) -> f64) -> Ve
     props
 }
 
-/// Every prop of a chunk: side obstacles and a Trap's buffer stop. `ground(s, x)` is the floor
+/// Every prop of a chunk: side obstacles and buffer stops. `ground(s, x)` is the floor
 /// the terrain finds under a point (metres along the level up from the rail plane); the
 /// drawer passes the field's probe and the colliders the same, so the two agree.
 pub fn chunk_props(

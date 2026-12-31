@@ -473,8 +473,8 @@ impl WorldHall {
 }
 
 /// Where a segment's track opens up, for its dressing (the bed, the trestle and its lamps, the
-/// floor under them): the layout's sky cuts by arc length and, with a hall map, the world
-/// halls the segment owns or runs inside (R10 item 16); without one (the greybox, tests), the
+/// floor under them): with a hall map, the world halls the
+/// segment owns or runs inside (R10 item 16); without one (the greybox, tests), the
 /// layout's caverns by arc length as before. Derefs to the layout for everything else.
 pub struct Opens<'a> {
     pub space: &'a SpaceLayout,
@@ -670,11 +670,10 @@ impl<'a> Opens<'a> {
         out
     }
 
-    /// The open kind at `s` on `seg`: a sky cut by arc length, a cavern where the segment owns
-    /// a hall or runs inside one.
+    /// The open kind at `s` on `seg`: a cavern where the segment owns a hall or runs inside one.
     pub fn open_kind(&self, seg: &Segment, s: f64) -> Option<SpaceKind> {
         if let Some(sp) = self.space.open_at(s) {
-            if sp.kind == SpaceKind::Sky || self.halls.is_none() {
+            if self.halls.is_none() {
                 return Some(sp.kind);
             }
         }
@@ -685,14 +684,14 @@ impl<'a> Opens<'a> {
     }
 
     /// The section around `seg`'s rails at `s` (the floor under them for the ground's fallback):
-    /// the layout's where the segment owns its hall or is in a sky cut, the hall's (its floor
+    /// the layout's where the segment owns its hall, the hall's (its floor
     /// measured from these rails) inside another track's hall, plain tunnel otherwise.
     pub fn section(&self, seg: &Segment, s: f64) -> Section {
         let sec = self.space.section_at(s);
         let Some(halls) = self.halls else {
             return sec;
         };
-        if sec.kind == SpaceKind::Sky || halls.halls.is_empty() {
+        if halls.halls.is_empty() {
             return sec;
         }
         let f = seg.eval(s.clamp(seg.s_start(), seg.s_end()));
@@ -717,280 +716,6 @@ impl<'a> Opens<'a> {
             _ if matches!(place, HallPlace::Owner { .. }) => sec,
             _ if sec.kind == SpaceKind::Cavern => Section::TUNNEL,
             _ => sec,
-        }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::space::SpaceParams;
-    use crate::track::{PlanParams, Planner};
-
-    fn planned(seed: u64, dist: f64) -> (Track, SpaceLayout) {
-        let mut track = Track::new();
-        let mut planner = Planner::new(seed, PlanParams::default());
-        planner.plan_to(&mut track, dist);
-        let space = *planner.space();
-        (track, space)
-    }
-
-    fn params() -> crate::density::DensityParams {
-        crate::density::DensityParams::default()
-    }
-
-    fn map(track: &Track, space: &SpaceLayout) -> HallMap {
-        let p = params();
-        HallMap::from_track(
-            track,
-            space,
-            p.tunnel_radius,
-            p.axis_height,
-            p.cavern_noise + 0.5,
-        )
-    }
-
-    /// One hall per span and branch chain; a hall is placed once, by the first track planned
-    /// through it; no track that starts inside or beside a hall places a second one over it.
-    #[test]
-    fn a_world_hall_is_placed_once_by_its_first_track() {
-        let mut seen_inside = 0;
-        for seed in [14519638718076575443u64, 1, 4, 7, 42] {
-            let (track, space) = planned(seed, 3_000.0);
-            let m = map(&track, &space);
-            assert!(!m.halls.is_empty(), "seed {seed}: no hall in 3 km");
-            for (a, ha) in m.halls.iter().enumerate() {
-                assert!(!ha.slices.is_empty());
-                // Slices follow the owner chain without gaps.
-                for w in ha.slices.windows(2) {
-                    assert!(
-                        (w[1].s - w[0].s - SLICE_SPACING).abs() < 1e-6,
-                        "seed {seed} hall {a}"
-                    );
-                }
-                // Two halls of one span never overlap: their rails are more than a hall
-                // width apart.
-                for hb in m
-                    .halls
-                    .iter()
-                    .skip(a + 1)
-                    .filter(|h| h.span.index == ha.span.index)
-                {
-                    let d = ha
-                        .slices
-                        .iter()
-                        .flat_map(|x| hb.slices.iter().map(move |y| x.pos.distance(y.pos)))
-                        .fold(f64::INFINITY, f64::min);
-                    assert!(
-                        d > ha.slices[0].half_width,
-                        "seed {seed}: halls of span {} {d:.1} m apart",
-                        ha.span.index
-                    );
-                }
-            }
-            for seg in track.segments() {
-                let mut s = seg.s_start();
-                while s <= seg.s_end() {
-                    let f = seg.eval(s);
-                    if let HallPlace::Inside { .. } = m.place(seg.id, s, f.pos, 0.0) {
-                        seen_inside += 1;
-                    }
-                    s += 4.0;
-                }
-            }
-        }
-        assert!(seen_inside > 0, "no track ran through another's hall");
-    }
-
-    /// The map depends only on the plan order: built segment by segment, it equals the map of
-    /// the whole track (the streaming game and a static field agree).
-    #[test]
-    fn the_hall_map_is_the_same_streamed_or_whole() {
-        let (track, space) = planned(14519638718076575443, 3_000.0);
-        let whole = map(&track, &space);
-        let p = params();
-        let mut streamed = HallMap::new(p.tunnel_radius, p.axis_height, p.cavern_noise + 0.5);
-        for seg in track.segments() {
-            streamed.observe_segment(seg, &space);
-            streamed.observe_segment(seg, &space);
-        }
-        assert_eq!(whole.halls.len(), streamed.halls.len());
-        for (a, b) in whole.halls.iter().zip(&streamed.halls) {
-            assert_eq!(a.owners, b.owners);
-            assert_eq!(a.slices, b.slices);
-        }
-    }
-
-    /// A track inside another's hall makes no pills there, and its rails are in air with the
-    /// tub's headroom: the owner's hall carves the space.
-    #[test]
-    fn a_track_inside_a_world_hall_rides_in_its_air() {
-        let mut checked = 0;
-        for seed in [14519638718076575443u64, 1, 4, 7, 42] {
-            let (track, _space) = planned(seed, 3_000.0);
-            let field = crate::density::DensityField::new_with_space(
-                &track,
-                seed,
-                params(),
-                SpaceParams::default(),
-            );
-            let m = &field.carve.halls;
-            for seg in track.segments() {
-                let pills = field.carve.segment_pills(seg.id).unwrap_or(&[]);
-                let mut s = seg.s_start();
-                while s <= seg.s_end() {
-                    let f = seg.eval(s);
-                    if let HallPlace::Inside { hall, .. } = m.place(seg.id, s, f.pos, 0.0) {
-                        // Plan order decides: a piece planned before the hall's first owner
-                        // (the parent whose last sample is the hall's first slice) keeps the
-                        // pills it made.
-                        let order = |id: SegmentId| track.segments().position(|x| x.id == id);
-                        if order(seg.id) < order(m.halls[hall].owners[0]) {
-                            s += 2.0;
-                            continue;
-                        }
-                        assert!(
-                            !pills.iter().any(|p| (p.s - s).abs() < 0.01),
-                            "seed {seed}: a pill at s {s:.1} inside a hall"
-                        );
-                        let (right, up) = crate::density::level_basis(f.tangent);
-                        for (x, y) in [(0.0, 0.3), (0.9, 0.3), (-0.9, 0.3), (0.0, 1.6)] {
-                            let q = f.pos + right * x + up * y;
-                            let d = field.density(q);
-                            assert!(d < 0.0, "seed {seed} s {s:.1}: rock {d:.2} at ({x}, {y})");
-                        }
-                        checked += 1;
-                    }
-                    s += 2.0;
-                }
-            }
-        }
-        assert!(checked > 20, "{checked} points inside halls");
-    }
-
-    /// The dressing asks for a segment's cavern stretches chunk by chunk and ring by ring: the
-    /// stretch a track runs inside another track's hall must be the same whatever window asks
-    /// (the trestle's bents and the lamps on them are placed from its ends), and the open kind
-    /// in it is a cavern (no wall lamp hangs in a hall).
-    #[test]
-    fn the_runs_inside_a_hall_do_not_depend_on_the_window_asked() {
-        let mut runs = 0;
-        for seed in [14519638718076575443u64, 1, 4, 7, 42] {
-            let (track, space) = planned(seed, 3_000.0);
-            let m = map(&track, &space);
-            let opens = Opens::new(&space, Some(&m));
-            for seg in track.segments() {
-                let whole = opens.caverns(seg, seg.s_start(), seg.s_end());
-                let owned = |sp: &Span| {
-                    m.halls
-                        .iter()
-                        .any(|h| h.owners.contains(&seg.id) && h.span == *sp)
-                };
-                for run in whole.iter().filter(|sp| !owned(sp)) {
-                    runs += 1;
-                    let mid = (run.s0 + run.s1) * 0.5;
-                    assert_eq!(
-                        opens.open_kind(seg, mid),
-                        Some(SpaceKind::Cavern),
-                        "seed {seed}: s {mid:.1} inside a hall is not open"
-                    );
-                    // Chunk-sized windows and the bed's ring windows over the run.
-                    for (len, step) in [(30.0, 30.0), (5.0, 3.7)] {
-                        let mut a = seg.s_start();
-                        while a < seg.s_end() {
-                            let b = a + len;
-                            if b > run.s0 && a < run.s1 {
-                                let got = opens.caverns(seg, a, b);
-                                assert!(
-                                    got.contains(run),
-                                    "seed {seed}: window {a:.1}-{b:.1} of the run {:.1}-{:.1} gave {got:?}",
-                                    run.s0,
-                                    run.s1
-                                );
-                            }
-                            a += step;
-                        }
-                    }
-                }
-            }
-        }
-        assert!(runs >= 3, "{runs} runs inside halls");
-    }
-
-    /// Diagnostic: the halls of the note 10 seed and where every segment through a cavern
-    /// span stands.
-    #[test]
-    #[ignore]
-    fn print_halls_of_the_note_10_seed() {
-        let (track, space) = planned(14519638718076575443, 2_400.0);
-        let p = crate::density::DensityParams::default();
-        let m = HallMap::from_track(
-            &track,
-            &space,
-            p.tunnel_radius,
-            p.axis_height,
-            p.cavern_noise + 0.5,
-        );
-        for (k, h) in m.halls.iter().enumerate() {
-            println!(
-                "hall {k}: span {} {:.0}-{:.0}, {} owners, {} slices",
-                h.span.index,
-                h.span.s0,
-                h.span.s1,
-                h.owners.len(),
-                h.slices.len()
-            );
-        }
-        for (a, ha) in m.halls.iter().enumerate() {
-            let owners: Vec<String> = ha
-                .owners
-                .iter()
-                .filter_map(|id| track.segment_by_id(*id))
-                .map(|sg| format!("{} {} {:.0}", sg.info.index, sg.piece.name(), sg.s_start()))
-                .collect();
-            println!("hall {a} owners: {owners:?}");
-            for (b, hb) in m.halls.iter().enumerate().skip(a + 1) {
-                if ha.span.index != hb.span.index {
-                    continue;
-                }
-                let d = ha
-                    .slices
-                    .iter()
-                    .flat_map(|x| hb.slices.iter().map(move |y| x.pos.distance(y.pos)))
-                    .fold(f64::INFINITY, f64::min);
-                println!(
-                    "  halls {a} and {b}: closest rails {d:.1} m (half-widths {:.1} / {:.1})",
-                    ha.slices[0].half_width, hb.slices[0].half_width
-                );
-            }
-        }
-        for seg in track.segments() {
-            let spans = space.open_spans(seg.s_start(), seg.s_end());
-            if !spans.iter().any(|sp| sp.kind == SpaceKind::Cavern) {
-                continue;
-            }
-            let mut line = format!(
-                "seg {} {} {:.0}-{:.0} stub {}:",
-                seg.info.index,
-                seg.piece.name(),
-                seg.s_start(),
-                seg.s_end(),
-                seg.stub
-            );
-            let mut s = seg.s_start();
-            while s <= seg.s_end() {
-                let f = seg.eval(s);
-                let pl = m.place(seg.id, s, f.pos, 0.0);
-                let c = match pl {
-                    HallPlace::Owner { .. } => 'O',
-                    HallPlace::Inside { .. } => 'I',
-                    HallPlace::Near => 'n',
-                    HallPlace::Clear => '.',
-                };
-                line.push(c);
-                s += 4.0;
-            }
-            println!("{line}");
         }
     }
 }

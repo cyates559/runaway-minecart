@@ -1,11 +1,16 @@
 # `purge`: the clean-up after the release
 
-**Where it stands (2026-12-30):** the abandoned track experiments are out, and the wait before a ride is about a sixth shorter. Next: the old generator (`--old-mine`), then what nobody calls. Pane: Opus 5.6, high effort.
+**Where it stands (2026-12-30):** the abandoned track experiments and the old mine are out, and the wait before a ride is about a sixth shorter. Next: what nobody calls, and the start measured in the game itself. Pane: Opus 5.6, high effort.
 
 ## What went
 
 - **The abandoned track experiments:** `grown`, `roam`, `lattice`, `link`, `network`, `hollows` of `minecart_gen` and the eight examples that only showed them (`blind`, `graph`, `grown`, `hollows`, `lines`, `roam`, `wander`, `small`): about 21,900 lines. The game never called them.
 - **Aiming the old mine at halls** (`track/aim.rs`, `world.rs`): tried in R10.5, switched off since; about 2,000 lines. The example `map` now draws only the test yard (`scripts/reaches.py` uses it).
+- **The old mine** (`--old-mine`, `--no-terrain`): the planner that chose pieces by chance, its safe, rich, fast and trap branches, its dead ends with rockfalls, sky cuts and seeded halls; about 7,000 lines. With it went the examples `plan`, `terrain` and `replay` and `scripts/replay.ps1`, which replayed a note of the old mine (the script is in git at `9cf27e6a`). The test yard and its laps stay as they were: track and rock of all fifteen laps are the same number for number.
+- **Tests that only the old mine had:** the ones over its seeded tracks, `realism_a_short_dead_end_has_its_own_tunnel`, `realism_no_rock_hangs_in_the_sky_over_a_canyon`, `realism_no_blade_hangs_between_a_hall_and_the_tunnel_beside_it`, `no_rock_stands_in_the_ties_of_a_mine`, `no_timber_fault_in_a_mine`, `dead_ends_derail_and_gaps_kill_a_four_wheel_cart`, the golden files `planner_seeds` and `seed_1_bot`.
+- **Tests that ride something else now:** a fixed run of every kind of piece (`track/varied.rs`), the yard, or the obstacles' lap (`tests/shared_halls.rs`, the bot in `minecart_sim`, the golden file `obstacles_bot`). Limits that changed with it: counts fit the smaller tracks; `hall_lamps_stand_on_the_bents` looks only at halls with their own trestle; a wall lamp may miss the wall in under 1 of 100; the cavern camera test takes only hollows over 40 m; the checks for clear rock in halls leave out hollows where the yard puts rock back on purpose.
+
+Two things differ, neither in a ride: the developer's readouts (F3, notes) no longer name a branch's kind or its speed window, and the test driver (`--bot`) no longer tips over when it chooses a way right after a dodge (found by its new test).
 
 ## What got faster
 

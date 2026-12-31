@@ -8,24 +8,21 @@ use crate::density::{
     ENVELOPE_HALF_WIDTH,
 };
 use crate::mesh::{mesh_chunk, mesh_chunk_styled, BlockClass, ChunkCoord, Field, MeshStyle};
-use crate::track::{PlanParams, Planner, Track};
-
-fn seed_track(seed: u64, dist: f64) -> Track {
-    let mut track = Track::new();
-    Planner::new(seed, PlanParams::default()).plan_to(&mut track, dist);
-    track
-}
+use crate::track::{varied, PlanParams, Planner, Track};
 
 /// The same chunk hashes the same whether it is meshed first or last, from a field built from
-/// a track planned to 500 m or to 900 m (discarding never un-carves and the carve list is a
-/// set), and in a field built after the switches were resolved the other way.
+/// a track planned to 500 m or to 900 m (the carve list is a set).
 #[test]
 fn chunk_hashes_do_not_depend_on_build_order_or_plan_length() {
     let params = DensityParams::default();
-    let short = seed_track(1, 500.0);
-    let long = seed_track(1, 900.0);
-    let f_short = DensityField::new(&short, 1, params);
-    let f_long = DensityField::new(&long, 1, params);
+    let field = |dist: f64| {
+        let mut track = Track::new();
+        let mut planner = Planner::new(1, PlanParams::yard());
+        planner.plan_to(&mut track, dist);
+        let field = DensityField::new_with_space(&track, 1, params, planner.space().params);
+        (track, field)
+    };
+    let ((short, f_short), (_, f_long)) = (field(500.0), field(900.0));
     let chunks = f_short.chunks(&leaf_ends(&short));
     assert!(chunks.len() > 20, "{} chunks", chunks.len());
     // The first dozen chunks (near the start) are settled in both plans.
@@ -51,63 +48,14 @@ fn chunk_hashes_do_not_depend_on_build_order_or_plan_length() {
     }
 }
 
-/// `Planner::extend_to` at run start produces the same segments the horizon rule produces when
-/// the cart gets there (generation is hashed by segment id), so pre-planning for the terrain
-/// does not change the mine.
-#[test]
-fn pre_extending_the_plan_does_not_change_the_track() {
-    let params = PlanParams::default();
-    // Reference: the horizon rule, driven by a cart walking the default route.
-    let mut track_a = Track::new();
-    let mut planner_a = Planner::new(5, params);
-    let mut s = params.start_s + 1.0;
-    while s < 1200.0 {
-        planner_a.maintain(&mut track_a, s);
-        if let Some(sw) = track_a.next_switch().copied() {
-            if s >= sw.frog_s {
-                let lean = planner_a.safe_lean(&track_a, &sw);
-                planner_a.resolve(&mut track_a, sw.id, lean);
-            }
-        }
-        s += 5.0;
-    }
-    // Pre-extended to 1500 m at the start, then the same walk.
-    let mut track_b = Track::new();
-    let mut planner_b = Planner::new(5, params);
-    planner_b.extend_to(&mut track_b, 1500.0);
-    let mut s = params.start_s + 1.0;
-    while s < 1200.0 {
-        planner_b.maintain(&mut track_b, s);
-        if let Some(sw) = track_b.next_switch().copied() {
-            if s >= sw.frog_s {
-                let lean = planner_b.safe_lean(&track_b, &sw);
-                planner_b.resolve(&mut track_b, sw.id, lean);
-            }
-        }
-        s += 5.0;
-    }
-    let hashes = |t: &Track| -> Vec<(u64, u64)> {
-        let mut v: Vec<(u64, u64)> = t
-            .segments()
-            .filter(|seg| seg.s_end() <= 1150.0 && !seg.stub)
-            .map(|seg| (seg.id.0, seg.geometry_hash()))
-            .collect();
-        v.sort();
-        v
-    };
-    let (ha, hb) = (hashes(&track_a), hashes(&track_b));
-    assert!(ha.len() > 8, "{} segments", ha.len());
-    assert_eq!(ha, hb);
-}
-
 /// No triangle of any chunk lies inside the clearance envelope of any segment (the R8 checklist's
 /// "no rock ever intersects the rails or the cart"), and the first metres of every seed mesh to
 /// something.
 #[test]
 fn no_rock_inside_the_clearance_envelope() {
     let params = DensityParams::default();
+    let track = varied::run().1;
     for seed in [1u64, 7, 18] {
-        let track = seed_track(seed, 600.0);
         let field = DensityField::new(&track, seed, params);
         let chunks = field.chunks(&leaf_ends(&track));
         let mut tris = 0;
@@ -132,7 +80,6 @@ fn no_rock_inside_the_clearance_envelope() {
         assert!(tris > 5000, "seed {seed}: {tris} triangles");
     }
     // The envelope corners themselves are air (a direct check of the hard clamp).
-    let track = seed_track(1, 300.0);
     let field = DensityField::new(
         &track,
         1,
@@ -156,13 +103,12 @@ fn no_rock_inside_the_clearance_envelope() {
 #[test]
 fn no_dirt_over_the_ballast() {
     let params = DensityParams::default();
-    let space = crate::space::SpaceParams::default();
+    let track = varied::run().1;
     for seed in [1u64, 7, 18] {
-        let track = seed_track(seed, 600.0);
-        let field = DensityField::new_with_space(&track, seed, params, space);
+        let field = DensityField::new(&track, seed, params);
         let chunks = field.chunks(&leaf_ends(&track));
         let mut floor_vertices = 0;
-        for &c in chunks.iter().take(40) {
+        for &c in chunks.iter().take(80) {
             let m = mesh_chunk(&field.chunk_field(c), c, params.cell_size);
             for p in &m.positions {
                 let w =
@@ -197,7 +143,7 @@ fn the_floor_beside_the_bed_is_gravel() {
         gravel_reach: 1.75,
         ..DensityParams::default()
     };
-    let track = seed_track(18, 600.0);
+    let track = varied::run().1;
     let field = DensityField::new(&track, 18, params);
     let seg = track
         .segments()
@@ -250,23 +196,17 @@ impl Field for Flat<'_> {
 
 /// SPEC R9 hierarchical sampling: the coarse-first sampler (deep rock and deep air blocks
 /// classified, not sampled) produces bit-identical lattice chunks to sampling every point,
-/// over the first 40 chunks of three seeds (a pit, a Trap pocket, a plugged stub included),
-/// and skips most of the points.
+/// over 40 chunks of each of the tracks (pits, halls, sets, both ways of a switch), and skips
+/// most of the points.
 #[test]
 fn coarse_first_sampling_matches_sampling_every_point() {
     let params = DensityParams::default();
     let mut checked = 0;
     let mut sampled = 0usize;
-    for seed in [1u64, 9, 18] {
-        let mut track = Track::new();
-        let mut planner = Planner::new(seed, params_for(seed));
-        planner.plan_to(&mut track, 900.0);
-        let mut field = DensityField::new(&track, seed, params);
-        for seg in track.segments().filter(|s| s.stub && s.ends_dead()) {
-            field.add_plug(seg);
-        }
+    for (name, track, space) in varied::all() {
+        let field = DensityField::new_with_space(&track, 1, params, space.params);
         let chunks = field.chunks(&leaf_ends(&track));
-        for &c in chunks.iter().take(40) {
+        for &c in chunks.iter().step_by((chunks.len() / 40).max(1)).take(40) {
             let cf = field.chunk_field(c);
             let base = [
                 c.0 as i64 * crate::mesh::CHUNK_CELLS as i64,
@@ -281,12 +221,12 @@ fn coarse_first_sampling_matches_sampling_every_point() {
                 assert_eq!(
                     a > &0.0,
                     b > &0.0,
-                    "seed {seed} chunk {c:?} point {i}: coarse {a} vs full {b}"
+                    "{name} chunk {c:?} point {i}: coarse {a} vs full {b}"
                 );
             }
             let a = mesh_chunk_styled(&cf, c, params.cell_size, MeshStyle::Lattice);
             let b = mesh_chunk_styled(&Flat(cf), c, params.cell_size, MeshStyle::Lattice);
-            assert_eq!(a.hash, b.hash, "seed {seed} chunk {c:?}");
+            assert_eq!(a.hash, b.hash, "{name} chunk {c:?}");
             assert_eq!(a.positions, b.positions);
             checked += 1;
         }
@@ -305,69 +245,44 @@ fn coarse_first_sampling_matches_sampling_every_point() {
 /// the cut removed its steep or banked part, so its dressing still matches its carve.
 #[test]
 fn a_cut_stub_keeps_the_carry_it_was_carved_with() {
-    use std::collections::HashMap;
-    let mut cut = 0;
-    for seed in 1..=24u64 {
-        let mut track = Track::new();
-        let mut planner = Planner::new(seed, PlanParams::default());
-        let mut carried: HashMap<crate::track::SegmentId, bool> = HashMap::new();
-        let mut s = PlanParams::default().start_s + 1.0;
-        while s < 2_500.0 {
-            planner.maintain(&mut track, s);
-            for seg in track.segments() {
-                carried
-                    .entry(seg.id)
-                    .or_insert_with(|| crate::density::segment_timbered(seg));
-            }
-            if let Some(sw) = track.next_switch().copied() {
-                if s >= sw.frog_s {
-                    let lean = planner.safe_lean(&track, &sw);
-                    let res = planner.resolve(&mut track, sw.id, lean);
-                    for id in &res.cut.truncated {
-                        let seg = track.segment_by_id(*id).unwrap();
-                        cut += 1;
-                        assert_eq!(
-                            crate::density::segment_timbered(seg),
-                            carried[id],
-                            "seed {seed}: the stub ending at {:.0} m changed its carry when cut",
-                            seg.s_end()
-                        );
-                    }
-                }
-            }
-            s += 5.0;
+    use crate::density::segment_timbered;
+    let (mut cut, mut would_change) = (0, 0);
+    for seg in varied::run().1.segments() {
+        let carried = segment_timbered(seg);
+        for part in [0.1, 0.3, 0.6] {
+            let mut stub = seg.clone();
+            cut += u32::from(stub.truncate_at(seg.s_start() + part * seg.len()));
+            assert_eq!(segment_timbered(&stub), carried, "{} m", stub.s_end());
+            // (Were it asked anew.)
+            stub.timbered_before_cut = None;
+            would_change += u32::from(segment_timbered(&stub) != carried);
         }
     }
-    assert!(cut > 20, "{cut} stubs cut");
+    assert!(cut > 100 && would_change > 3, "{cut} cuts, {would_change}");
 }
 
-/// Realism check (R10 review; the user's "rock in the cart's way"): along every piece of five
-/// seeds to 3 km (both branches of every fork, stubs, halls entered by a second track, sky
-/// cuts), the cart's clearance envelope over the rails is air in the field the chunks are
-/// meshed from.
+/// Realism check (R10 review; the user's "rock in the cart's way"): along every piece of the
+/// tracks, both ways of a switch too, the cart's clearance envelope over the rails is air in the
+/// field the chunks are meshed from. (Halls that a second track enters: `tests/shared_halls.rs`.)
 #[test]
 fn no_rock_in_the_carts_way_on_any_branch() {
     let params = DensityParams::default();
-    let space = crate::space::SpaceParams::default();
     let mut probed = 0;
-    // `MINECART_SEEDS=n` adds the seeds 8..=n (a wider sweep by hand).
+    // `MINECART_SEEDS=n` asks the rock of n seeds (a wider sweep by hand).
     let more: u64 = std::env::var("MINECART_SEEDS")
         .ok()
         .and_then(|s| s.parse().ok())
-        .unwrap_or(0);
-    let seeds = [13466426571386268339u64, 14519638718076575443, 1, 4, 7, 17]
-        .into_iter()
-        .chain(8..=more);
-    for seed in seeds {
-        let mut track = Track::new();
-        Planner::new(seed, PlanParams::default()).plan_to(&mut track, 3_000.0);
-        let field = DensityField::new_with_space(&track, seed, params, space);
+        .unwrap_or(3);
+    for (seed, (name, track, space)) in
+        (1..=more).flat_map(|seed| varied::all().into_iter().map(move |w| (seed, w)))
+    {
+        // (The yard's rock stands for the yard's own track, not for the switch laid over it.)
+        if name == "the switch" {
+            continue;
+        }
+        let field = DensityField::new_with_space(&track, seed, params, space.params);
         for seg in track.segments() {
             for smp in seg.samples.iter().step_by(2) {
-                // The rails past a rockfall's face are buried (the cart stops at the face).
-                if crate::density::scree_start(seg).is_some_and(|s0| smp.s > s0 - 1e-6) {
-                    continue;
-                }
                 let f = &smp.frame;
                 let (right, up) = level_basis(f.tangent);
                 for (x, y) in [
@@ -384,7 +299,7 @@ fn no_rock_in_the_carts_way_on_any_branch() {
                     probed += 1;
                     assert!(
                         d < 0.0,
-                        "seed {seed}: rock ({d:.2}) at ({x}, {y}) on {} {} at s = {:.1} (stub {}, {:?})",
+                        "{name}, seed {seed}: rock ({d:.2}) at ({x}, {y}) on {} {} at s = {:.1} (stub {}, {:?})",
                         seg.info.index,
                         seg.piece.name(),
                         smp.s,
@@ -399,7 +314,8 @@ fn no_rock_in_the_carts_way_on_any_branch() {
 }
 
 /// Consistency check (R10 review): every piece asks for the rock chunks around its own rails,
-/// also where it makes no pills because it runs inside another track's hall. The streamer
+/// also where it makes no pills because it runs inside another track's hall (that:
+/// `tests/shared_halls.rs`). The streamer
 /// meshes a chunk only for a live piece that asks for it, and the hall's owner stops asking
 /// when its branch is cut at a fork: the hall then stayed unmeshed around the track the
 /// player chose.
@@ -407,12 +323,9 @@ fn no_rock_in_the_carts_way_on_any_branch() {
 fn every_piece_asks_for_the_chunks_around_its_rails() {
     use std::collections::HashSet;
     let params = DensityParams::default();
-    let space = crate::space::SpaceParams::default();
-    let (mut probed, mut inside) = (0, 0);
-    for seed in [13466426571386268339u64, 14519638718076575443, 1, 4, 7, 17] {
-        let mut track = Track::new();
-        Planner::new(seed, PlanParams::default()).plan_to(&mut track, 3_000.0);
-        let field = DensityField::new_with_space(&track, seed, params, space);
+    let mut probed = 0;
+    for (name, track, space) in varied::all() {
+        let field = DensityField::new_with_space(&track, 1, params, space.params);
         for seg in track.segments() {
             let asked: HashSet<_> = field
                 .chunks_of_segment(seg.id)
@@ -423,9 +336,6 @@ fn every_piece_asks_for_the_chunks_around_its_rails() {
                 let f = &smp.frame;
                 let (right, up) = level_basis(f.tangent);
                 let place = field.carve.halls.place(seg.id, smp.s, f.pos, 0.0);
-                if matches!(place, crate::halls::HallPlace::Inside { .. }) {
-                    inside += 1;
-                }
                 // The floor under the rails, the walls of a tunnel and the air over the rails.
                 for (x, y) in [(0.0, -1.5), (-3.0, 1.0), (3.0, 1.0), (0.0, 3.0)] {
                     let g = field.to_grid(f.pos + right * x + up * y);
@@ -433,7 +343,7 @@ fn every_piece_asks_for_the_chunks_around_its_rails() {
                     probed += 1;
                     assert!(
                         asked.contains(&c),
-                        "seed {seed}: {} {} does not ask for the chunk at ({x}, {y}) from its rails at s = {:.1} ({place:?})",
+                        "{name}: {} {} does not ask for the chunk at ({x}, {y}) from its rails at s = {:.1} ({place:?})",
                         seg.info.index,
                         seg.piece.name(),
                         smp.s
@@ -442,14 +352,7 @@ fn every_piece_asks_for_the_chunks_around_its_rails() {
             }
         }
     }
-    assert!(
-        probed > 50_000 && inside > 50,
-        "{probed} probes, {inside} inside a hall"
-    );
-}
-
-fn params_for(_seed: u64) -> PlanParams {
-    PlanParams::default()
+    assert!(probed > 50_000, "{probed} probes");
 }
 
 /// R9 streaming: a field grown a segment at a time, in a different order, with segments
@@ -462,8 +365,7 @@ fn streaming_field_matches_the_static_field_and_plugs_cut_stubs() {
     let params = DensityParams::default();
     let seed = 4u64;
     // Walk the plan like the app: segments are added as they are planned, cuts applied.
-    let mut track = Track::new();
-    let mut planner = Planner::new(seed, PlanParams::default());
+    let (mut planner, mut track) = varied::open_switch();
     let mut field = DensityField::empty(seed, params);
     let mut known: Vec<crate::track::SegmentId> = Vec::new();
     // Everything the walk did to the field, in order, to replay into a second field.
@@ -474,14 +376,12 @@ fn streaming_field_matches_the_static_field_and_plugs_cut_stubs() {
         Plug(Box<crate::track::Segment>),
     }
     let mut ops: Vec<Op> = Vec::new();
-    let mut s = PlanParams::default().start_s + 1.0;
+    let mut s = 1.0;
     let mut plugged = Vec::new();
-    while s < 900.0 {
-        planner.maintain(&mut track, s);
+    while s < 600.0 {
         if let Some(sw) = track.next_switch().copied() {
             if s >= sw.frog_s {
-                let lean = planner.safe_lean(&track, &sw);
-                let res = planner.resolve(&mut track, sw.id, lean);
+                let res = planner.resolve(&mut track, sw.id, 0.0);
                 for id in &res.cut.truncated {
                     let end = track.segment_by_id(*id).unwrap().s_end();
                     field.carve.truncate_segment(*id, end);
@@ -508,7 +408,7 @@ fn streaming_field_matches_the_static_field_and_plugs_cut_stubs() {
         }
         s += 5.0;
     }
-    assert!(!plugged.is_empty(), "seed 4 resolves a switch within 900 m");
+    assert!(!plugged.is_empty(), "the switch is taken");
     // The same walk replayed into a second field gives the same chunks: the field depends
     // only on what was planned and in which order (since R10 item 16 the world halls are
     // placed by the first track planned through a span, so a field rebuilt from the live
@@ -539,18 +439,10 @@ fn streaming_field_matches_the_static_field_and_plugs_cut_stubs() {
         compared += 1;
     }
     assert!(compared >= 10, "{compared} chunks compared");
-    // The plug, on a stub ending in plain tunnel (a stub ending in a hall, where forks are
-    // allowed since R10 item 16, ends in the hall's air).
     let stub = plugged
         .iter()
         .filter_map(|id| track.segment_by_id(*id))
-        .find(|sg| {
-            true && field
-                .carve
-                .space
-                .open_spans(sg.s_end() - 60.0, sg.s_end() + 60.0)
-                .is_empty()
-        })
+        .next()
         .expect("a stub plugged in a tunnel");
     let f = stub.eval(stub.s_end());
     let (_, up) = level_basis(f.tangent);
@@ -559,21 +451,11 @@ fn streaming_field_matches_the_static_field_and_plugs_cut_stubs() {
         field.density(axis - f.tangent * 2.0) < 0.0,
         "air before the stub end"
     );
-    // A stub that is a Trap's own end is closed by its scree slope instead: buried from a
-    // rockfall's face on, or rising from just past a collapse's last rail.
-    let scree = crate::density::scree_start(stub);
-    if scree.is_none_or(|s0| s0 >= stub.s_end()) {
-        assert!(
-            field.density(axis + f.tangent * 0.5) < 0.0,
-            "the pocket past the last rail"
-        );
-    }
-    let zs = if scree.is_some() {
-        [2.5, 3.5, 4.5]
-    } else {
-        [1.5, 2.5, 3.5]
-    };
-    for z in zs {
+    assert!(
+        field.density(axis + f.tangent * 0.5) < 0.0,
+        "the pocket past the last rail"
+    );
+    for z in [1.5, 2.5, 3.5] {
         assert!(
             field.density(axis + f.tangent * z) > 0.0,
             "rock in the plug at {z} m"
@@ -648,7 +530,7 @@ fn chunk_meshing_cost_is_printed() {
         }
     }
     let params = DensityParams::default();
-    let track = seed_track(1, 700.0);
+    let track = varied::run().1;
     let field = DensityField::new(&track, 1, params);
     let chunks = field.chunks(&leaf_ends(&track));
     let n = chunks.len().min(20);
@@ -684,7 +566,7 @@ fn chunk_meshing_cost_is_printed() {
         assert!(tris > 0);
     }
     println!(
-        "meshing cost ({} chunks for 700 m, carve {} pills):\n{report}",
+        "meshing cost ({} chunks, carve {} pills):\n{report}",
         chunks.len(),
         field.carve.samples.len()
     );

@@ -5,6 +5,7 @@
 use std::sync::LazyLock;
 
 use super::{Piece, PlanParams, Planner, Route, Track};
+use crate::space::{SpaceLayout, Span};
 use crate::yard::Switch;
 
 /// The run without its switch, about 3 km, clear of itself.
@@ -139,10 +140,7 @@ static SWITCH: LazyLock<Switch> = LazyLock::new(|| Switch {
 
 fn begin() -> (Planner, Track) {
     let mut params = PlanParams::yard();
-    params.space = crate::space::SpaceParams {
-        enabled: false,
-        ..Default::default()
-    };
+    params.space = Default::default();
     // (The laps' speed: a cart that stands does not fly over a gap.)
     params.v_start = 14.0;
     let (mut planner, mut track) = (Planner::new(1, params), Track::new());
@@ -170,6 +168,34 @@ pub fn switch_at(s: f64) -> (Planner, Track) {
     let run_up = level(s - planner.cursor_s());
     planner.lay_switch_here(&mut track, &[run_up], &SWITCH);
     (planner, track)
+}
+
+/// The tracks the checks walk, with where each is open: the test yard with its hollows and sets,
+/// the run and the open switch through plain rock, and the switch at the edge of the yard's
+/// deepest hall, which its ways then ride through beside each other.
+pub fn all() -> Vec<(&'static str, Track, SpaceLayout)> {
+    let mut yard = Track::new();
+    let mut planner = Planner::new(1, PlanParams::yard());
+    planner.plan_to(&mut yard, yard_end());
+    let space = *planner.space();
+    let halls = space.open_spans(0.0, yard_end());
+    let deep = |sp: &Span| space.section_at((sp.s0 + sp.s1) * 0.5).depth;
+    let hall = (halls.iter())
+        .filter(|sp| sp.len() > 30.0)
+        .max_by(|a, b| deep(a).total_cmp(&deep(b)))
+        .expect("a hall in the yard");
+    let plain = SpaceLayout::default();
+    vec![
+        ("the yard", yard, space),
+        ("the run", run().1, plain),
+        ("the fork", open_switch().1, plain),
+        ("the switch", switch_at(hall.s0 + 5.0).1, space),
+    ]
+}
+
+/// Where the first lap of the yard is over.
+pub fn yard_end() -> f64 {
+    crate::yard::LAP_START + crate::yard::lap().len + 60.0
 }
 
 #[cfg(test)]

@@ -90,7 +90,7 @@ Parked here so they don't hold up the current work. **Sorted by the rounds of `n
 
 ## Anywhere
 
-- **Untraced play-test notes** (`plan-audit.md`, section 10): "the missing part of the post" (R10, 2,572 m) and some smaller ones (archive 200, 215, 232, 233, 235). `scripts/replay.ps1` runs them on the version that was played, but copies in today's `gen/replay.rs`: trace them before `mine-3` changes that file, or let them go.
+- **Untraced play-test notes** (`plan-audit.md`, section 10): "the missing part of the post" (R10, 2,572 m) and some smaller ones (archive 200, 215, 232, 233, 235). They are of the old mine, which is gone (`purge`): let them go, unless the user wants one traced on the version that was played.
 - **Leftovers on this PC, for the user to say:** the folders `C:\Program Files\Git\hooktest` and `X:\Games\minecart-pr-2` (a pull request's review), and the branch `impl-w2-lattice-turnouts`.
 
 ## Ideas the user typed and never sent (found 2026-12-25 in the input line of an idle pane; to be confirmed)

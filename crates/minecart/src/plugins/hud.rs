@@ -7,7 +7,7 @@ use bevy::prelude::*;
 use bevy::text::LetterSpacing;
 use minecart_sim::{Mode, Pivot, RollMode};
 
-use minecart_gen::track::{Ahead, BranchKind, HazardKind, Side};
+use minecart_gen::track::{Ahead, HazardKind, Side};
 
 use super::cart::CartSim;
 use super::input::PlayerInput;
@@ -332,18 +332,9 @@ fn update_hud(
     let piece = track
         .track
         .segment_at(st.s)
-        .map(|seg| match seg.info.kind {
-            BranchKind::Trunk => seg.piece.name().to_string(),
-            kind => format!(
-                "{} [{} branch, rho {:.1}]",
-                seg.piece.name(),
-                kind.name(),
-                seg.info.rho
-            ),
-        })
+        .map(|seg| seg.piece.name().to_string())
         .unwrap_or_else(|| "at the points".to_string());
-    // What comes next on the path: the next piece, or a switch with its two branch kinds
-    // (SPEC R5: "branch kind and ρ floating over each branch start"; the text version).
+    // What comes next on the path: the next piece, or a switch with its branches.
     let next = match track.track.ahead_of(st.s) {
         Ahead::Segment(seg) => format!(
             "next: {} in {:.0} m",
@@ -355,13 +346,9 @@ fn update_hud(
                 .routes()
                 .map(|(route, id)| {
                     let seg = track.track.segment_by_id(id);
-                    let kind = seg
-                        .and_then(|seg| seg.branch)
-                        .map_or("?", |b| b.kind.name());
-                    let rho = seg.map_or(0.0, |s| s.info.rho);
                     let default = seg.and_then(|s| s.branch).is_some_and(|b| b.default);
                     format!(
-                        "{} {kind} rho {rho:.1}{}",
+                        "{}{}",
                         route.name(),
                         if default { " [default]" } else { "" }
                     )
@@ -434,12 +421,6 @@ fn update_hud(
                     "JUMP: {:.1} m gap, keep your speed (no brake)",
                     h.s1 - h.s0
                 ),
-                HazardKind::DeadEnd => match super::hazard_dress::ending(seg) {
-                    Some(super::hazard_dress::Ending::BufferStop) => "DEAD END: this branch ends at a buffer stop",
-                    Some(super::hazard_dress::Ending::Rockfall) => "DEAD END: this branch ends under a rockfall",
-                    _ => "DEAD END: this branch collapses, rails end at the rubble",
-                }
-                .to_string(),
                 HazardKind::SideObstacle { side, y_lo, phi, .. } => {
                     let (lean, up) = match side {
                         Side::Left => ("RIGHT", "left"),
@@ -473,19 +454,8 @@ fn update_hud(
         .unwrap_or_default();
     let plan = match track.info_at(st.s) {
         Some(i) => format!(
-            "d {:.2}   friction x{:.2}   predicted {:.1}-{:.1} m/s at piece end{}",
-            i.d,
-            i.friction_scale,
-            i.band_end.lo,
-            i.band_end.hi,
-            i.window
-                .map(|(a, b)| format!(
-                    "   tightest point {:+.0} m: survivable {a:.0}-{b:.0}, predicted {:.1}-{:.1} m/s",
-                    i.window_s - st.s,
-                    i.window_band.lo,
-                    i.window_band.hi
-                ))
-                .unwrap_or_default()
+            "d {:.2}   friction x{:.2}   predicted {:.1}-{:.1} m/s at piece end",
+            i.d, i.friction_scale, i.band_end.lo, i.band_end.hi
         ),
         None => "-".to_string(),
     };

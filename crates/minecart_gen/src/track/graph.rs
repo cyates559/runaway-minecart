@@ -24,34 +24,6 @@ pub struct Band {
     pub hi: f64,
 }
 
-/// Branch kinds (SPEC §5.4). `Trunk` is any segment that is not inside a branch's run.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Default)]
-pub enum BranchKind {
-    #[default]
-    Trunk,
-    /// Calm, few gems.
-    Safe,
-    /// Many gems, more hazards.
-    Rich,
-    /// Steep, tight.
-    Fast,
-    /// Dead end or collapsed track (the dead end itself arrives in R6; until then it rides like
-    /// `Fast`).
-    Trap,
-}
-
-impl BranchKind {
-    pub fn name(self) -> &'static str {
-        match self {
-            BranchKind::Trunk => "trunk",
-            BranchKind::Safe => "Safe",
-            BranchKind::Rich => "Rich",
-            BranchKind::Fast => "Fast",
-            BranchKind::Trap => "Trap",
-        }
-    }
-}
-
 /// Which branch of a switch (seen from the cart: left = positive yaw).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Side {
@@ -111,22 +83,10 @@ pub struct SegmentInfo {
     pub friction_scale: f64,
     pub band_start: Band,
     pub band_end: Band,
-    /// Survivable speed window `[v_min, v_max]` at the tightest point of a turning piece
-    /// (the sample with the largest curvature, at arc length `window_s`, where the predicted
-    /// band is `window_band`).
-    pub window: Option<(f64, f64)>,
-    pub window_s: f64,
-    pub window_band: Band,
     /// Predicted lift-off and landing arc lengths at `v_hi` on an airtime piece.
     pub flight: Option<(f64, f64)>,
     /// The tallest predicted flight, for the carve (see [`FlightTop`]).
     pub flight_top: Option<FlightTop>,
-    /// True when the planner had to fall back to an unchecked piece (should never happen).
-    pub forced: bool,
-    /// The branch kind whose parameter ranges this segment was drawn with (SPEC §5.4).
-    pub kind: BranchKind,
-    /// Richness `ρ ∈ [0, 1]` (SPEC §7.4): gem and hazard density, from R6 / R13 on.
-    pub rho: f64,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -142,7 +102,7 @@ pub enum NodeKind {
     Switch,
     /// 2 → 1: the track ends on another that runs on (a change of lane on a [`super::Sheet`]).
     Merge,
-    /// Rails end: the closed end of a stub (R5) or a Trap dead end (R6).
+    /// Rails end: the closed end of a stub (R5).
     DeadEnd,
 }
 
@@ -206,7 +166,6 @@ pub struct Branch {
     pub route: Route,
     /// The other branches' first segments (one for a two-way switch, two for a three-way).
     pub siblings: [Option<SegmentId>; 2],
-    pub kind: BranchKind,
     /// The route taken with no lean: readable from the track (continuous rails, lamps).
     pub default: bool,
 }
@@ -325,9 +284,6 @@ pub enum HazardKind {
     /// Both rails are missing over `s0..s1` (a [`Piece::Jump`]): the cart flies from the lip at
     /// `s0` and lands past `s1`; braking hard beforehand drops it into the gap.
     FullGap,
-    /// A Trap branch's collapsed end: the rails stop at `s1` under a rubble pile. The tell is
-    /// the broken track from the frog (`tell_s = s0`, the branch start) onward.
-    DeadEnd,
     /// A beam or rock spur on `side`'s wall over `s0..s1` (R7, SPEC §7.2): the rectangle from
     /// `inner` (unsigned distance from the centre line to its inner face) out to the wall,
     /// between `y_lo` and `y_hi` above the rail plane. The resting cart hits it; rolled by at
@@ -340,9 +296,8 @@ pub enum HazardKind {
         y_hi: f64,
         phi: f64,
     },
-    /// Something across the rails at `s0` (= `s1`) that stops the cart dead (R7): a Trap
-    /// branch's buffer stop or rockfall, a few metres before its collapsed end. The tell is the
-    /// Trap's broken track from the frog.
+    /// Something across the rails at `s0` (= `s1`) that stops the cart dead: what closes
+    /// a lane.
     Block { kind: BlockKind },
 }
 
@@ -355,8 +310,6 @@ pub const ROCKS_BELOW: f64 = 0.4;
 pub enum BlockKind {
     /// A timber-and-steel buffer stop where the rails end.
     BufferStop,
-    /// Boulders spilled across the track from the collapse behind.
-    Rockfall,
     /// One boulder that fell on both rails and mangled them. The hazard is where the rails
     /// leave their line; the rock's near face is [`Mangled::reach`] further on.
     Boulder(Boulder),
@@ -429,7 +382,6 @@ impl BlockKind {
     pub fn name(self) -> &'static str {
         match self {
             BlockKind::BufferStop => "buffer stop",
-            BlockKind::Rockfall => "rockfall",
             BlockKind::Boulder(_) => "boulder",
             BlockKind::RailsEnd(_) => "broken rails",
             BlockKind::Tnt(_) => "TNT cart",
@@ -498,7 +450,6 @@ impl Hazard {
             HazardKind::OneSidedGap { side: Side::Left } => "gap left",
             HazardKind::OneSidedGap { side: Side::Right } => "gap right",
             HazardKind::FullGap => "full gap",
-            HazardKind::DeadEnd => "dead end",
             HazardKind::SideObstacle {
                 side: Side::Left, ..
             } => "beam left",
@@ -508,9 +459,6 @@ impl Hazard {
             HazardKind::Block {
                 kind: BlockKind::BufferStop,
             } => "buffer stop",
-            HazardKind::Block {
-                kind: BlockKind::Rockfall,
-            } => "rockfall",
             HazardKind::Block {
                 kind: BlockKind::Boulder(_),
             } => "boulder",
@@ -758,7 +706,7 @@ impl Segment {
         h
     }
 
-    /// Which rails exist at `s` on this segment (R6 gaps). Past a `DeadEnd` end there are none.
+    /// Which rails exist at `s` on this segment (R6 gaps).
     pub fn rails_at(&self, s: f64) -> RailsAt {
         let mut rails = RailsAt::BOTH;
         for hz in &self.hazards {
@@ -769,15 +717,13 @@ impl Segment {
                 HazardKind::OneSidedGap { side: Side::Left } => rails.left = false,
                 HazardKind::OneSidedGap { side: Side::Right } => rails.right = false,
                 HazardKind::FullGap => rails = RailsAt::NONE,
-                HazardKind::DeadEnd
-                | HazardKind::SideObstacle { .. }
-                | HazardKind::Block { .. } => {}
+                HazardKind::SideObstacle { .. } | HazardKind::Block { .. } => {}
             }
         }
         rails
     }
 
-    /// The rails stop at this segment's end (a Trap's collapsed end, or a cut stub).
+    /// The rails stop at this segment's end (a cut stub).
     pub fn ends_dead(&self) -> bool {
         self.end_node.kind == NodeKind::DeadEnd
     }
@@ -1504,7 +1450,6 @@ mod tests {
                         switch: NodeId(0),
                         route,
                         siblings: [Some(SegmentId(30 - first)), None],
-                        kind: BranchKind::Trunk,
                         default: route == Route::Straight,
                     }),
                     ..like.clone()
@@ -1577,7 +1522,6 @@ mod tests {
                 switch: NodeId(0),
                 route,
                 siblings: [Some(SegmentId(sibling)), None],
-                kind: BranchKind::Safe,
                 default: route == Route::Left,
             })
         };

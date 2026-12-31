@@ -188,19 +188,17 @@ mod tests {
         level_basis, segment_timbered, DensityField, DensityParams, BED_CLEAR_TOP,
     };
     use crate::mesh::{mesh_chunk_styled, ChunkCoord, CHUNK_CELLS};
-    use crate::track::{PlanParams, Planner, Track};
+    use crate::track::varied;
 
     /// The probe answers with the very surface the chunk's mesh has, beside the gravel of
-    /// three mines, where asking the grid alone was up to 0.4 m off.
+    /// three seeds' rock, where asking the grid alone was up to 0.4 m off.
     #[test]
     fn it_is_the_ground_that_is_drawn() {
         let (mut asked, mut off_plane) = (0, 0);
+        let track = varied::run().1;
         for seed in [1u64, 7, 18] {
-            let mut track = Track::new();
-            let mut planner = Planner::new(seed, PlanParams::default());
-            planner.plan_to(&mut track, 400.0);
             let params = DensityParams::default();
-            let field = DensityField::new_with_space(&track, seed, params, planner.space().params);
+            let field = DensityField::new(&track, seed, params);
             let cell = params.cell_size;
             let size = CHUNK_CELLS as f64 * cell;
             let mut meshes: HashMap<[i32; 3], crate::mesh::ChunkMesh> = HashMap::new();

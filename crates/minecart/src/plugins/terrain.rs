@@ -51,7 +51,7 @@ impl Plugin for TerrainPlugin {
 #[derive(SystemSet, Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct TerrainSet;
 
-/// Live terrain settings (F2 "Terrain"; `--no-terrain`, `--show-tube`, `--terrain-ahead`,
+/// Live terrain settings (F2 "Terrain"; `--show-tube`, `--terrain-ahead`,
 /// `--cell`, `--cull-beyond`).
 #[derive(Resource, Debug, Clone, Copy, PartialEq)]
 pub struct TerrainSettings {
@@ -111,8 +111,7 @@ impl Default for TerrainBudget {
 
 /// The graded bed of crushed stone the ties sit in: a trapezoid strip extruded along the track,
 /// its top just under the ties and its shoulders sloping down into the floor. A colour of its
-/// own so the ties read against it (user, 2026-12-14: ties and floor dirt were one colour and
-/// hid the Trap's askew-tie tell).
+/// own so the ties read against it (user, 2026-12-14: ties and floor dirt were one colour).
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct BallastLook {
     pub enabled: bool,

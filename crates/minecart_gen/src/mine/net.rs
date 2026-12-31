@@ -21,9 +21,9 @@ use super::rock::Rock;
 use crate::maths::turn;
 use crate::rng::child_id;
 use crate::track::{
-    Band, Branch, BranchKind, Cut, Hazard, HazardKind, Node, NodeId, NodeKind, Piece, Route,
-    Segment, SegmentId, SegmentInfo, Show, Side, SpeedModel, Stop, Switch, SwitchKind, Track,
-    Turtle, TurtleState, CART_LENGTH,
+    Band, Branch, Cut, Hazard, HazardKind, Node, NodeId, NodeKind, Piece, Route, Segment,
+    SegmentId, SegmentInfo, Show, Side, SpeedModel, Stop, Switch, SwitchKind, Track, Turtle,
+    TurtleState, CART_LENGTH,
 };
 
 /// A line of a place: the place, and the line's number there.
@@ -663,7 +663,6 @@ impl Ways {
                 switch: node,
                 route,
                 siblings,
-                kind: BranchKind::Trunk,
                 default: route == Route::Straight,
             };
             let seg = self.piece(own, net, id(route), Some(branch));

@@ -17,9 +17,9 @@ use minecart_gen::density::{
     TIMBER_GRADE_DEG,
 };
 use minecart_gen::halls::Opens;
-use minecart_gen::space::{SpaceLayout, Span};
+use minecart_gen::space::SpaceLayout;
 use minecart_gen::timber::bent_over;
-use minecart_gen::track::{varied, PlanParams, Planner, Segment, Track};
+use minecart_gen::track::{varied, Segment, Track};
 
 use super::ballast::{
     bed_cut, bed_factor, bent_pitch, crib_too_tall, ground_at, BENT_LINK, CRIB_MAX, CRIB_SPACING,
@@ -48,39 +48,17 @@ impl World {
 /// The tracks the checks walk: the test yard with its hollows and sets, a run of every kind of
 /// piece and a switch through plain rock, and a switch at the edge of the yard's deepest hall.
 fn worlds() -> Vec<(&'static str, World)> {
-    let mut yard = Track::new();
-    let mut planner = Planner::new(1, PlanParams::yard());
-    planner.plan_to(&mut yard, yard_end());
-    let space = *planner.space();
-    let halls = space.open_spans(0.0, yard_end());
-    let deep = |sp: &Span| space.section_at((sp.s0 + sp.s1) * 0.5).depth;
-    let hall = (halls.iter())
-        .filter(|sp| sp.s1 - sp.s0 > 30.0)
-        .max_by(|a, b| deep(a).total_cmp(&deep(b)))
-        .expect("a hall in the yard");
-    let (run, fork) = (varied::run(), varied::open_switch());
-    vec![
-        ("the yard", World::new(yard, space)),
-        ("the run", World::new(run.1, *run.0.space())),
-        ("the fork", World::new(fork.1, *fork.0.space())),
-        (
-            "the switch",
-            World::new(varied::switch_at(hall.s0 + 5.0).1, space),
-        ),
-    ]
+    (varied::all().into_iter())
+        .map(|(name, track, space)| (name, World::new(track, space)))
+        .collect()
 }
 
 /// The [`worlds`] without the yard's hollows, whose edges are cut and filled as each station
 /// says.
 fn plain_worlds() -> Vec<(&'static str, World)> {
     let mut all = worlds();
-    all.retain(|(_, w)| !w.space.params.enabled);
+    all.retain(|(_, w)| !w.space.params.yard);
     all
-}
-
-/// Where the first lap of the yard is over.
-fn yard_end() -> f64 {
-    minecart_gen::yard::LAP_START + minecart_gen::yard::lap().len + 60.0
 }
 
 impl World {
@@ -420,12 +398,7 @@ fn realism_the_plunges_stand_on_cribs() {
         TurtleState::new(glam::DVec3::ZERO, 0.0, lap.pitch_deg.to_radians()),
     )
     .extend_to(&mut track, lap.len);
-    let solid = minecart_gen::space::SpaceParams {
-        enabled: false,
-        ..Default::default()
-    };
-    let space = SpaceLayout::new(1, solid);
-    let w = World::new(track, space);
+    let w = World::new(track, SpaceLayout::default());
     let opens = w.opens();
     let mut heights = Vec::new();
     for mark in &lap.marks {
@@ -448,7 +421,7 @@ fn realism_the_plunges_stand_on_cribs() {
 
 /// "Sets too far into the hall, supporting nothing" (user, 2026-12-18): a set is built only
 /// under rock ([`set_stands`]). The rule must not strip ordinary tunnel: every set it drops
-/// lies within [`NEAR_OPEN`] of a hall, a sky cut or a full gap's pit, and few are dropped.
+/// lies within [`NEAR_OPEN`] of a hall or a full gap's pit, and few are dropped.
 #[test]
 fn realism_sets_stand_under_rock() {
     const NEAR_OPEN: f64 = 16.0;
@@ -458,7 +431,7 @@ fn realism_sets_stand_under_rock() {
         for seg in w.track.segments() {
             let mut k = (seg.s_start() / FRAME_SPACING).ceil();
             // Short of the planned end, where the rock is not all carved yet.
-            while k * FRAME_SPACING < seg.s_end().min(yard_end() - 50.0) {
+            while k * FRAME_SPACING < seg.s_end().min(varied::yard_end() - 50.0) {
                 let s = k * FRAME_SPACING;
                 k += 1.0;
                 if !frame_at(seg, s, None, &opens) {
@@ -477,9 +450,7 @@ fn realism_sets_stand_under_rock() {
                         h.kind == minecart_gen::track::HazardKind::FullGap
                             && s > h.s0 - NEAR_OPEN
                             && s < h.s1 + NEAR_OPEN
-                    })
-                    // A set a Trap's rockfall has buried is not built either.
-                    || minecart_gen::density::scree_start(seg).is_some_and(|s0| s > s0 - 2.0);
+                    });
                 println!(
                     "{seed} seg {:?} s {s:.0}: set dropped, near open {near}",
                     seg.id

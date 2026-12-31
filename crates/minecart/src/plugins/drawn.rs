@@ -15,14 +15,14 @@ use minecart_gen::halls::Opens;
 use minecart_gen::mesh::{ChunkCoord, ChunkMesh, CHUNK_CELLS};
 use minecart_gen::space::SpaceLayout;
 use minecart_gen::timber::Beam;
-use minecart_gen::track::{PlanParams, Planner, Segment, SegmentId, Track};
+use minecart_gen::track::{varied, PlanParams, Planner, Segment, SegmentId, Track};
 use minecart_gen::yard;
 
 use super::terrain::FORGET_BEHIND;
 use super::track::{chunk_meshes, chunks_of, Chunk, Siblings};
 use super::world::WorldOffset;
 
-/// A lap of the yard, or a mine, planned and with its rock.
+/// A lap of the yard, or the run of every kind of piece (`varied`), with its rock.
 pub struct World {
     pub name: String,
     seed: u64,
@@ -38,24 +38,25 @@ pub struct World {
 }
 
 impl World {
-    /// `name` is a lap of the yard (a process has one lap) or `mine:<seed>`; `end` is how far a
-    /// mine is planned (a lap is looked at whole, once).
-    pub fn of(name: &str, end: f64) -> World {
-        let mine = name.strip_prefix("mine:");
-        let seed = mine.map_or(1, |seed| seed.parse::<u64>().expect("a seed"));
-        assert!(mine.is_some() || yard::use_lap(name), "no lap {name}");
-        let (params, from, end) = if mine.is_some() {
-            (PlanParams::default(), 0.0, end)
+    /// `name` is a lap of the yard (a process has one lap; looked at whole, once) or
+    /// `run:<seed>`, the run through the rock of that seed.
+    pub fn of(name: &str) -> World {
+        let (seed, planner, track, from, end);
+        if let Some(rock) = name.strip_prefix("run:") {
+            seed = rock.parse::<u64>().expect("a seed");
+            (planner, track) = varied::run();
+            (from, end) = (
+                0.0,
+                track.segments().map(Segment::s_end).fold(0.0, f64::max),
+            );
         } else {
-            (
-                PlanParams::lap(),
-                yard::LAP_START - 30.0,
-                yard::LAP_START + yard::lap().len,
-            )
-        };
-        let mut planner = Planner::new(seed, params);
-        let mut track = Track::new();
-        planner.plan_to(&mut track, end + 160.0);
+            assert!(yard::use_lap(name), "no lap {name}");
+            seed = 1;
+            (from, end) = (yard::LAP_START - 30.0, yard::LAP_START + yard::lap().len);
+            let (mut p, mut t) = (Planner::new(seed, PlanParams::lap()), Track::new());
+            p.plan_to(&mut t, end + 160.0);
+            (planner, track) = (p, t);
+        }
         let space = *planner.space();
         let density = DensityParams::default();
         let field = DensityField::with_space(seed, density, space.params);

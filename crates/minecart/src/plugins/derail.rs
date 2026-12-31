@@ -18,10 +18,9 @@ use super::meshes::{flat_material, jitter, FlatMesh};
 use super::terrain::{TerrainSettings, TerrainState};
 use super::track::{
     ring_indices, tube_ring_pit, TrackState, GAUGE_HALF, RAIL_HEIGHT, TIE_HALF_LEN, TIE_HALF_WIDTH,
-    TIE_THICKNESS, TUBE_AXIS_HEIGHT, TUBE_RADIUS, TUBE_RING_STEP,
+    TIE_THICKNESS, TUBE_RING_STEP,
 };
 use super::world::{Pace, Paused, WorldOffset};
-use minecart_gen::track::HazardKind;
 
 pub struct DerailPlugin;
 
@@ -597,9 +596,8 @@ pub fn spawn_environment(
             ));
             n += 1;
         }
-        // Hazard dressing: the side obstacles and the buffer stop, plus the wall that closes a
-        // dead end where the tube stands in for the rock.
-        let rocks = rock_shapes(seg, offset, use_tube, &|s, x| ground(seg, s, x));
+        // Hazard dressing: the side obstacles and the buffer stop.
+        let rocks = rock_shapes(seg, offset, &|s, x| ground(seg, s, x));
         if !rocks.is_empty() {
             commands.spawn((
                 Name::new(format!("Crash collider: rocks {}", seg.info.index)),
@@ -648,28 +646,15 @@ fn stop_shapes(seg: &Segment, offset: &WorldOffset) -> Vec<(Vec3, Quat, Collider
     props.iter().map(|p| shape_of(p, offset)).collect()
 }
 
-/// The props of a whole segment and, at a dead end with the tube standing in, the closing wall
-/// (the rock closes it otherwise), as oriented boxes.
+/// The props of a whole segment as oriented boxes.
 fn rock_shapes(
     seg: &Segment,
     offset: &WorldOffset,
-    wall: bool,
     ground: &dyn Fn(f64, f64) -> f64,
 ) -> Vec<(Vec3, Quat, Collider)> {
     let mut shapes = Vec::new();
     for prop in super::hazard_dress::chunk_props(seg, seg.s_start(), seg.s_end(), ground) {
         shapes.push(shape_of(&prop, offset));
-    }
-    if wall && seg.ends_dead() && seg.hazards.iter().any(|h| h.kind == HazardKind::DeadEnd) {
-        let f = seg.eval(seg.s_end());
-        let (_, up) = super::track::level_basis(f.tangent);
-        let wall_s = super::hazard_dress::wall_s(seg);
-        let centre = f.pos + f.tangent * (wall_s + 0.25) + up * TUBE_AXIS_HEIGHT;
-        shapes.push((
-            offset.render(centre),
-            f.rotation().as_quat(),
-            Collider::cuboid(2.0 * TUBE_RADIUS as f32, 2.0 * TUBE_RADIUS as f32, 0.5),
-        ));
     }
     shapes
 }
@@ -950,7 +935,7 @@ mod tests {
         let offset = WorldOffset::default();
         assert!(stop_shapes(&seg, &offset).is_empty());
         seg.hazards = vec![minecart_gen::track::Hazard {
-            kind: HazardKind::Block {
+            kind: minecart_gen::track::HazardKind::Block {
                 kind: minecart_gen::track::BlockKind::BufferStop,
             },
             s0: meets,

@@ -98,8 +98,8 @@ fn tuning_toml(
     let t = &terrain.density;
     let sp = &plan.space;
     let space_toml = format!(
-        "\n[space]\nenabled = {}\nfirst_cavern_s = {}\ncavern_gap = [{}, {}]\ncavern_len = [{}, {}]\ncavern_half_width = [{}, {}]\ncavern_depth = [{}, {}]\ncavern_height = [{}, {}]\nfirst_sky_s = {}\nsky_gap = [{}, {}]\nsky_len = [{}, {}]\nsky_half_width = {}\nsky_flare = {}\nsky_wall_height = {}\nmouth = {}\ntimber_len = [{}, {}]\ntimber_fraction = {}\ntimber_radius = {}\ntimber_ramp = {}\nswitch_lead = {}\n",
-        sp.enabled, sp.first_cavern_s, sp.cavern_gap.0, sp.cavern_gap.1, sp.cavern_len.0, sp.cavern_len.1, sp.cavern_half_width.0, sp.cavern_half_width.1, sp.cavern_depth.0, sp.cavern_depth.1, sp.cavern_height.0, sp.cavern_height.1, sp.first_sky_s, sp.sky_gap.0, sp.sky_gap.1, sp.sky_len.0, sp.sky_len.1, sp.sky_half_width, sp.sky_flare, sp.sky_wall_height, sp.mouth, sp.timber_len.0, sp.timber_len.1, sp.timber_fraction, sp.timber_radius, sp.timber_ramp, sp.switch_lead,
+        "\n[space]\nyard = {}\nmouth = {}\ntimber_radius = {}\ntimber_ramp = {}\n",
+        sp.yard, sp.mouth, sp.timber_radius, sp.timber_ramp,
     );
     let terrain_toml = format!(
         "\n[terrain]\nenabled = {}\nplan_ahead = {}\nbranch_lead = {}\nfree_behind = {}\ncull_beyond = {}\nmesh_style = \"{:?}\"\ntunnel_radius = {}\naxis_height = {}\nfloor = {}\npit_half_width = {}\nwall_noise = {}\nnoise_scale = {}\nnoise_octaves = {}\nnoise_gain = {}\nfloor_noise = {}\nradius_wobble = {}\nradius_wobble_len = {}\nenvelope_margin = {}\ncell_size = {}\nao_strength = {}\nao_reach = {}\ncolor_jitter = {}\nstrata_height = {}\nstrata_contrast = {}\ngrid_yaw_deg = {}\ngrid_pitch_deg = {}\ngrid_yaw_seeded_deg = {}\ndither = {}\ncavern_noise = {}\ncavern_noise_scale = {}\ngravel_reach = {}\nrock = [{:.2}, {:.2}, {:.2}]\ndirt = [{:.2}, {:.2}, {:.2}]\ngravel = [{:.2}, {:.2}, {:.2}]\n\n[ballast]\nenabled = {}\ncolor = [{:.2}, {:.2}, {:.2}]\ntop_half_width = {}\ntop_below_rail = {}\nfoot_below_rail = {}\nfoot_half_width = {}\napron_width = {}\njitter = {}\nvertex_jitter = {}\nstones_per_m = {}\ntaper_drop = {}\n",
@@ -148,15 +148,11 @@ fn tuning_toml(
          lean_ramp_rate = {lean_ramp_rate}\n\
          \n\
          [planner]\n\
-         v_start = {v_start}\nfirst_straight = {first_straight}\nopening_drop_angle_deg = {opening_drop_angle:.1}\nopening_drop_hold = {opening_drop_hold}\nclearance = {clearance}\nhorizon_min = {horizon_min}\nv_min_plan = {v_min_plan}\nv_max_plan = {v_max_plan}\nv_climb_min = {v_climb_min}\n\
-         theta_curve_max_deg = {theta_curve_max:.1}\nlift_margin = {lift_margin}\n\
+         v_start = {v_start}\nfirst_straight = {first_straight}\nopening_drop_angle_deg = {opening_drop_angle:.1}\nopening_drop_hold = {opening_drop_hold}\nhorizon_min = {horizon_min}\n\
          t_react_start = {t_react_start}\nt_react_end = {t_react_end}\n\
          difficulty_scale = {difficulty_scale}\nfriction_slope = {friction_slope}\n\
-         pitch_base_start_deg = {pitch_base_start:.1}\npitch_base_gain_deg = {pitch_base_gain:.2}\npitch_base_dist = {pitch_base_dist}\nbank_max_deg = {bank_max:.1}\n\
-         switch_chance = {switch_chance}\nfirst_switch_s = {first_switch_s}\nswitch_spacing_min = {switch_spacing_min}\nstub_len = {stub_len}\nfork_radius = {fork_radius}\nfork_len = {fork_len}\nswitch_sep_len = {switch_sep_len}\nswitch_deadzone = {switch_deadzone}\nbranch_len_min = {branch_len_min}\nbranch_len_max = {branch_len_max}\n\
-         first_hazard_s = {first_hazard_s}\nhazard_spacing_start = {hazard_spacing_start}\nhazard_spacing_end = {hazard_spacing_end}\ngap_chance = {gap_chance}\ngap_len_min = {gap_len_min}\ngap_len_start = {gap_len_start}\ngap_len_end = {gap_len_end}\ngap_phi_deg = {gap_phi:.1}\njump_weight = {jump_weight}\njump_gap_max = {jump_gap_max}\ntrap_len_min = {trap_len_min}\ntrap_len_max = {trap_len_max}\n\
-         obstacle_chance = {obstacle_chance}\nobstacle_len_min = {obstacle_len_min}\nobstacle_len_start = {obstacle_len_start}\nobstacle_len_end = {obstacle_len_end}\nphi_dodge_deg = {phi_dodge:.1}\nphi_dodge_min_deg = {phi_dodge_min:.1}\nobstacle_margin = {obstacle_margin}\nobstacle_min_depth = {obstacle_min_depth}\nobstacle_extra_react = {obstacle_extra_react}\n\
-         chain_d_start = {chain_d_start}\nchain_chance_max = {chain_chance_max}\nchain_flip_start = {chain_flip_start}\nchain_flip_end = {chain_flip_end}\nending_weights = [{ew0}, {ew1}, {ew2}]\n\
+         pitch_base_start_deg = {pitch_base_start:.1}\npitch_base_gain_deg = {pitch_base_gain:.2}\npitch_base_dist = {pitch_base_dist}\n\
+         stub_len = {stub_len}\nswitch_deadzone = {switch_deadzone}\n\
          \n[runaway]\nv_stall = {v_stall}\nt_back = {t_back}\nspawn_behind = {spawn_behind}\nv_runaway = {v_runaway}\ngive_up_behind = {give_up_behind}\n{space_toml}{cart_toml}{terrain_toml}",
         mode = p.roll_mode.name(),
         b = p.b,
@@ -189,13 +185,7 @@ fn tuning_toml(
         first_straight = plan.first_straight,
         opening_drop_angle = d(plan.opening_drop_angle),
         opening_drop_hold = plan.opening_drop_hold,
-        clearance = plan.clearance,
         horizon_min = plan.horizon_min,
-        v_min_plan = plan.v_min_plan,
-        v_max_plan = plan.v_max_plan,
-        v_climb_min = plan.v_climb_min,
-        theta_curve_max = d(plan.theta_curve_max),
-        lift_margin = plan.lift_margin,
         t_react_start = plan.t_react_start,
         t_react_end = plan.t_react_end,
         difficulty_scale = plan.difficulty_scale,
@@ -203,45 +193,8 @@ fn tuning_toml(
         pitch_base_start = d(plan.pitch_base_start),
         pitch_base_gain = d(plan.pitch_base_gain),
         pitch_base_dist = plan.pitch_base_dist,
-        bank_max = d(plan.bank_max),
-        switch_chance = plan.switch_chance,
-        first_switch_s = plan.first_switch_s,
-        switch_spacing_min = plan.switch_spacing_min,
         stub_len = plan.stub_len,
-        fork_radius = plan.fork_radius,
-        fork_len = plan.fork_len,
-        switch_sep_len = plan.switch_sep_len,
         switch_deadzone = plan.switch_deadzone,
-        branch_len_min = plan.branch_len_min,
-        branch_len_max = plan.branch_len_max,
-        first_hazard_s = plan.first_hazard_s,
-        hazard_spacing_start = plan.hazard_spacing_start,
-        hazard_spacing_end = plan.hazard_spacing_end,
-        gap_chance = plan.gap_chance,
-        gap_len_min = plan.gap_len_min,
-        gap_len_start = plan.gap_len_start,
-        gap_len_end = plan.gap_len_end,
-        gap_phi = d(plan.gap_phi),
-        jump_weight = plan.jump_weight,
-        jump_gap_max = plan.jump_gap_max,
-        trap_len_min = plan.trap_len_min,
-        trap_len_max = plan.trap_len_max,
-        obstacle_chance = plan.obstacle_chance,
-        obstacle_len_min = plan.obstacle_len_min,
-        obstacle_len_start = plan.obstacle_len_start,
-        obstacle_len_end = plan.obstacle_len_end,
-        phi_dodge = d(plan.phi_dodge),
-        phi_dodge_min = d(plan.phi_dodge_min),
-        obstacle_margin = plan.obstacle_margin,
-        obstacle_min_depth = plan.obstacle_min_depth,
-        obstacle_extra_react = plan.obstacle_extra_react,
-        chain_d_start = plan.chain_d_start,
-        chain_chance_max = plan.chain_chance_max,
-        chain_flip_start = plan.chain_flip_start,
-        chain_flip_end = plan.chain_flip_end,
-        ew0 = plan.ending_weights[0],
-        ew1 = plan.ending_weights[1],
-        ew2 = plan.ending_weights[2],
         v_stall = runaway.v_stall,
         t_back = runaway.t_back,
         spawn_behind = runaway.spawn_behind,
@@ -287,7 +240,7 @@ mod tests {
             "[input]",
             "lean_ramp_rate = 3",
             "[planner]",
-            "clearance = 8",
+            "horizon_min = 250",
             "[cart]",
             "preset = \"Tuned\"",
             "flange_thickness = 0.0365",

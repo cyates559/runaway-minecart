@@ -1,4 +1,4 @@
-//! Pictures of a yard lap or a mine as the game draws it, without a window: everything the game
+//! Pictures of a yard lap or the run of every kind of piece as the game draws it, without a window: everything the game
 //! puts on its track (`drawn.rs`: rails, ties, bed, timber, sets, lamps, switch stands, buffer
 //! stops) and the rock, seen by the headless camera. For a pane that works while the user
 //! sleeps. Nothing here is in the game.
@@ -15,16 +15,15 @@
 //! `shots.txt`: a line per picture, `file.png lap s right up ahead down [route]`: from `right`
 //! and `up` metres off the rails at arc length `s`, looking at the rails `ahead` metres on and
 //! `down` metres under them. An `s` of `#3+20` is 20 m past the start of station (or mark) 3.
-//! All the lines of one file are of one lap; `mine:4` for a lap is the mine of seed 4. `route` (L, S, R): the way at the first switch
+//! All the lines of one file are of one lap; `run:4` for a lap is the run through the rock of seed 4. `route` (L, S, R): the way at the first switch
 //! ahead whose track the eye follows. `MINECART_LOOK=pair` or `corbel` draws the changes of support
 //! another way.
 //!
-//! A ride (`MINECART_RIDE`, a lap or `mine:<seed>`): a picture from where the player's camera
+//! A ride (`MINECART_RIDE`, a lap or `run:<seed>`): a picture from where the player's camera
 //! sits every `MINECART_RIDE_EVERY` metres (8) along every track that is drawn, and from the side
 //! and from below wherever there is room to stand back. They go to
 //! `screenshots/faults/ride/<name>/` (or under `MINECART_RIDE_OUT`) with a list, `index.tsv`:
-//! file, arc length, view, place. `MINECART_RIDE_FROM` and `_TO` ride a part; `MINECART_RIDE_END`
-//! is how far a mine is ridden (3000).
+//! file, arc length, view, place. `MINECART_RIDE_FROM` and `_TO` ride a part.
 
 use glam::DVec3;
 use minecart_gen::camera::Scene;
@@ -106,8 +105,8 @@ fn pictures() {
         .map(|l| l.split_whitespace().collect::<Vec<_>>())
         .filter(|l| l.len() >= 7)
         .collect();
-    let mine = shots[0][1].starts_with("mine:");
-    assert!(mine || yard::use_lap(shots[0][1]), "no lap {}", shots[0][1]);
+    // (Before a place is asked for by its number on the lap.)
+    let mut w = World::of(shots[0][1]);
     let place = |s: &str| -> f64 {
         let Some(rest) = s.strip_prefix('#') else {
             return s.parse().unwrap();
@@ -120,8 +119,6 @@ fn pictures() {
         yard::LAP_START + from.expect("that number on the lap") + by
     };
     let number = |s: &str| s.parse::<f64>().unwrap();
-    let last = shots.iter().map(|l| place(l[2])).fold(0.0, f64::max);
-    let mut w = World::of(shots[0][1], last);
     for l in &shots {
         let t0 = std::time::Instant::now();
         let s = place(l[2]);
@@ -193,7 +190,7 @@ fn a_ride_in_pictures() {
     };
     let var = |key: &str| std::env::var(key).ok().and_then(|v| v.parse::<f64>().ok());
     let every = var("MINECART_RIDE_EVERY").unwrap_or(8.0);
-    let mut w = World::of(&name, var("MINECART_RIDE_END").unwrap_or(3000.0));
+    let mut w = World::of(&name);
     let from = var("MINECART_RIDE_FROM").unwrap_or(w.from);
     let to = var("MINECART_RIDE_TO").unwrap_or(w.end);
     let out = std::env::var("MINECART_RIDE_OUT").map_or_else(

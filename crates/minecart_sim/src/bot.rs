@@ -4,11 +4,11 @@
 //! **one-sided gap** it lifts the wheels on the gap's side `lift_lead` seconds early and holds the
 //! shallow pose with the [`balance_controller`] (or the kinematic lean mapping) until the rail
 //! has resumed; it never brakes, so a **full gap** is simply flown; in the air it levels the
-//! roll; and at a switch whose default route is a **Trap** it leans toward a non-Trap route.
+//! roll; and with `shun_stops` it leans away from a way that runs into a closed lane.
 //! The tests assert that acting this late is always early enough (the tell was in sight), which
 //! is what the fairness rule promises a player.
 
-use minecart_gen::track::{BranchKind, Hazard, HazardKind, Route, SegmentId, Side, Switch, Track};
+use minecart_gen::track::{Hazard, HazardKind, Route, SegmentId, Side, Switch, Track};
 
 use crate::{
     balance_controller, CartInput, CartState, Mode, Pivot, RollMode, SimParams, StepReport,
@@ -38,9 +38,9 @@ pub struct BotParams {
     /// than the obstacle's demanded roll the dodge is held.
     pub dodge_lead: f64,
     pub dodge_extra: f64,
-    /// Metres before a frog at which a Trap default is leaned away from.
+    /// Metres before a frog at which a way into a closed lane is leaned away from.
     pub switch_lead: f64,
-    /// Whether a default that runs into a closed lane's stops is leaned away from like a Trap (the
+    /// Whether a default that runs into a closed lane's stops is leaned away from (the
     /// game's `--bot`, so that a hidden ride goes on; the tests ride into closed lanes on purpose).
     pub shun_stops: bool,
     /// The switch deadzone (`PlanParams::switch_deadzone`), so the lean counts.
@@ -75,7 +75,7 @@ pub enum BotAction {
     Air,
     /// Bringing the lifted wheels back down after a gap (or any lift).
     Land,
-    /// Leaning toward a route at the next frog (the default is a Trap).
+    /// Leaning toward a route at the next frog (straight on is closed).
     Choose(Route),
 }
 
@@ -116,8 +116,8 @@ fn hold_lean(
     }
 }
 
-/// Whether every known way on from the start of `id` ends at a stop or a boulder: a closed lane of the
-/// new mine, whose branches are all of kind Trunk. (Where the known track ends, no.)
+/// Whether every known way on from the start of `id` ends at a stop or a boulder: a closed lane.
+/// (Where the known track ends, no.)
 fn leads_into_a_stop(track: &Track, id: SegmentId) -> bool {
     let Some(seg) = track.segment_by_id(id) else {
         return false;
@@ -130,42 +130,19 @@ fn leads_into_a_stop(track: &Track, id: SegmentId) -> bool {
     next.peek().is_some() && next.all(|x| leads_into_a_stop(track, x.id))
 }
 
-/// The lean a cautious cart takes at `sw`: zero unless the default route is a Trap or, with
-/// `shun_stops`, runs into a closed lane, then
-/// `lean_mag` toward the best non-Trap route (Safe first). Mirrors `Planner::safe_lean`.
-pub fn safe_lean(
-    track: &Track,
-    sw: &Switch,
-    lean_mag: f64,
-    shun_stops: bool,
-) -> Option<(Route, f64)> {
-    let kind_of = |id| {
-        track
-            .segment_by_id(id)
-            .and_then(|seg| seg.branch)
-            .map(|b| b.kind)
-    };
-    let ends = |id| shun_stops && leads_into_a_stop(track, id);
-    let trap = sw.branch(sw.default_route).and_then(kind_of) == Some(BranchKind::Trap);
-    if !trap && !sw.branch(sw.default_route).is_some_and(ends) {
+/// The lean at `sw` when straight on runs into a closed lane: `lean_mag` toward a way that does
+/// not. `None` when straight on is open, or everything is closed.
+fn open_way(track: &Track, sw: &Switch, lean_mag: f64) -> Option<(Route, f64)> {
+    let ends = |id| leads_into_a_stop(track, id);
+    if !sw.branch(sw.default_route).is_some_and(ends) {
         return None;
     }
-    let rank = |k: Option<BranchKind>| match k {
-        Some(BranchKind::Safe) => 0,
-        Some(BranchKind::Trunk) | Some(BranchKind::Fast) => 1,
-        Some(BranchKind::Rich) => 2,
-        Some(BranchKind::Trap) | None => 9,
-    };
-    let (route, _) = sw
-        .routes()
-        .filter(|(r, id)| *r != sw.default_route && (trap || !ends(*id)))
-        .min_by_key(|(_, id)| rank(kind_of(*id)))?;
-    let lean = match route {
-        Route::Left => -lean_mag,
-        Route::Right => lean_mag,
-        Route::Straight => return None,
-    };
-    Some((route, lean))
+    let (route, _) = (sw.routes()).find(|(r, id)| *r != sw.default_route && !ends(*id))?;
+    match route {
+        Route::Left => Some((route, -lean_mag)),
+        Route::Right => Some((route, lean_mag)),
+        Route::Straight => None,
+    }
 }
 
 /// One step of the bot: the input to apply and what it is doing.
@@ -233,25 +210,26 @@ pub fn drive(
             (input(-state.pivot.sign()), BotAction::Land)
         };
     }
-    // The next frog, when it is close: a Trap default is leaned away from; otherwise the bot
+    // The next frog, when it is close: a closed lane is leaned away from; otherwise the bot
     // makes sure it arrives on four wheels, so an incidental two-wheel pose (the pivot side is
-    // the choice signal there) cannot pick a Trap by accident.
+    // the choice signal there) cannot pick a way by accident.
     // (The app decides a few metres past the frog node, where the rails part, so the switch
     // stays "near" until it is resolved and gone.)
     let frog_near = track
         .next_switch()
-        .filter(|sw| sw.frog_s - state.s < bp.switch_lead);
+        .filter(|sw| bp.shun_stops && sw.frog_s - state.s < bp.switch_lead);
     // Well past the deadzone (the lean that balanced the curve before the frog lags its easing
     // by a fraction of a second, and the choice must win against that), but short of the lift
     // threshold `b`: a lean held exactly at `b` for a few seconds is the unstable equilibrium
     // and tips the cart over on a straight.
     let lean_mag = (bp.deadzone + 0.5).min((params.b - 0.05) / params.y_max);
-    let choice = frog_near.and_then(|sw| safe_lean(track, sw, lean_mag, bp.shun_stops));
+    let choice = frog_near.and_then(|sw| open_way(track, sw, lean_mag));
     let cruise = four_wheel_lean(params, rep);
     if state.pivot != Pivot::Both {
         // On two wheels the choice signal is the pivot side: flip to the route's side if the
-        // cart is up on the wrong rail, else keep the choosing lean (the easy mode lifts at
-        // exactly the deadzone, so letting the wheels down here would undo the choice).
+        // cart is up on the wrong rail, else stay up on this one (the easy mode lifts at exactly
+        // the deadzone, so letting the wheels down here would undo the choice). Held, not
+        // leaned on: from high up after a dodge the choosing lean tips the cart over.
         if let Some((route, lean)) = choice {
             let want = if lean > 0.0 {
                 Pivot::Right
@@ -261,10 +239,8 @@ pub fn drive(
             if state.pivot != want {
                 return (input(lean.signum()), BotAction::Choose(route));
             }
-            return (
-                input((cruise + lean).clamp(-1.0, 1.0)),
-                BotAction::Choose(route),
-            );
+            let up = hold_lean(params, state, rep, want, bp.phi_gap);
+            return (input(up), BotAction::Choose(route));
         }
         // Still on two wheels with nothing to hold for: bring the wheels down. In a curve the
         // four-wheel lean (`x_eff → 0`) is not enough for that once the cart is up on the

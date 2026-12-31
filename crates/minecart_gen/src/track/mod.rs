@@ -2,7 +2,6 @@
 //! length with a turtle, sampled every [`crate::SAMPLE_SPACING`] metres, and evaluated at any
 //! arc length with Hermite position / slerp frame interpolation.
 
-mod clearance;
 mod flight;
 mod graph;
 mod los;
@@ -16,23 +15,22 @@ mod speed;
 mod turtle;
 pub mod varied;
 
-pub use clearance::ClearanceHash;
 pub use flight::{
     ballistic_step, first_lift_off, simulate_flight, simulate_flight_path, FlightOutcome, FLIGHT_DT,
 };
 pub use graph::{
-    eval_samples, eval_samples_alike, look_of, Ahead, Band, BlockKind, Boulder, Branch, BranchKind,
-    Crossed, Cut, Damage, Fallen, Hazard, HazardKind, Mangled, Node, NodeId, NodeKind, RailEnd,
-    RailsAt, Route, Segment, SegmentId, SegmentInfo, Show, Side, Switch, SwitchKind, Track,
-    WideSets, ROCKS_BELOW,
+    eval_samples, eval_samples_alike, look_of, Ahead, Band, BlockKind, Boulder, Branch, Crossed,
+    Cut, Damage, Fallen, Hazard, HazardKind, Mangled, Node, NodeId, NodeKind, RailEnd, RailsAt,
+    Route, Segment, SegmentId, SegmentInfo, Show, Side, Switch, SwitchKind, Track, WideSets,
+    ROCKS_BELOW,
 };
 pub use los::visible_through_tube;
 pub use piece::{
     balanced, bank_for, bend_spare, sweep_spare, Piece, PieceProfiles, CREST_APEX_EASE, EASE_LEN,
 };
 pub use planner::{
-    curve_outer_side, holds_on_two, tilt_steady, PathRelation, PlanParams, PlanStats, Planner,
-    Reject, Resolution, BUFFER_STOP_BACK, OBSTACLE_PHI_SLACK, ROCKFALL_BACK,
+    curve_outer_side, holds_on_two, tilt_steady, PlanParams, PlanStats, Planner, Resolution,
+    OBSTACLE_PHI_SLACK,
 };
 pub use profile::{Profile, Trapezoid};
 pub use section::{

@@ -22,15 +22,15 @@ A **four-wheel bot** leans so the effective-gravity line stays between the rails
 
 - `demo_loop_survivable_with_the_right_lean_and_lethal_without`: the R2 demo loop is survived twice over by the bot; with no input the cart tips in the under-banked curve; the over-banked curve and the adverse bank each tip without the right lean and are survivable with it. The test also prints the arrival speeds at the three hazard curves, which is how the pieces were tuned.
 - `demo_loop_is_playable_in_every_roll_mode`: the same loop in Physical, Assisted and Kinematic.
-- R6's **fairness bot** (SPEC §14) is the same idea on seeded tracks: a look-ahead AI drives N seeds and reports every death whose tell was visible for less than `T_react`.
+- R6's **fairness bot** (SPEC §14) is the same idea with a look-ahead: it rides the obstacles' lap of the yard and reports every death whose tell was visible for less than `T_react`.
 
-- R7 added the **dodge** (a steeper two-wheel pose past a side beam, started 1.6 s before it) and the proof that no hazard the planner places needs the runaway rule to be wrong: the bot test asserts the runaway never fires on a planned track, and counts dodges (≥ ¼ per seed) so a silent "no obstacles placed" cannot pass it.
+- R7 added the **dodge** (a steeper two-wheel pose past a side beam, started 1.6 s before it); the bot test asserts the runaway cart never comes for a bot that keeps rolling, and counts dodges, so a silent "no obstacles placed" cannot pass it.
 
 The same bots are also available in the app (`--bot`) for soak tests without a human.
 
-## 3. Property tests over seeds (in place since R3)
+## 3. Checks on whole tracks (since R3; the planner that made them went with `purge`, 2026-12-30)
 
-`planned_tracks_satisfy_every_invariant` (gen) plans 4 km for 40 seeds (`MINECART_SEEDS=N` for more) and asserts on every segment: `R_min`, the helix rule, airtime pieces straight with the flight landing inside them, every other piece pressed on at `v_hi` (`lift_margin`), the speed floor and ceiling, curve survivability at `v_lo`, curvature continuity, bank zero at joins, the clearance invariant beyond `clearance_path_skip`, descent, and zero forced pieces. `planned_track_is_identical_across_step_phases` (sim) drives the real app loop with the cart started 0 / 5 / 10 cm further along and compares segment hashes (SPEC §14). `four_wheel_bot_survives_planned_tracks_in_both_player_modes` (sim) is the playability proof against `Physical` and `Kinematic` over 10 seeds × 2.5 km. `cargo run -p minecart_gen --example plan -- --seeds 40` prints rejection statistics. Since R6 the sweep also checks every hazard record (the fairness rule, holdability with slack, the steady tilt, spacing); R7 added the side-obstacle geometry checks (the resting cart's polygons hit the rectangle, the rolled range clears it by the margin, the depth, the band, the approach tilt) and the Trap-ending checks, plus "not starved" floors so a rule that silently rejects everything fails the test.
+The mine's own rules are checked on places and lines of many seeds in `crates/minecart_gen/tests` (`track_rules`, `net`, `in_way`, `dead_ends`, `room`, `same_rock`) and ridden in `crates/minecart_sim/tests`. The yard's laps are tested in processes of their own (a process has one lap). Checks that only need some track use `track::varied`: a fixed run of every kind of piece, a switch both of whose ways are laid, and the yard with its halls. `planned_track_is_identical_across_step_phases` (sim) rides the obstacles' lap with the cart started 0 / 5 / 10 cm further along and compares the segments; the fairness bot rides it in both player modes.
 
 ## 4. Invariant assertions inside the sim (in place since R3)
 
@@ -38,11 +38,10 @@ The same bots are also available in the app (`--bot`) for soak tests without a h
 
 ## 5. Golden-run regression (in place since R3; agreed 2026-12-04 as the guard for "tune as we go")
 
-Three golden files, compared with small tolerances (2 cm, 2 cm/s, 0.01 rad) so float noise never trips them but any tuning change does:
+Two golden files, compared with small tolerances (2 cm, 2 cm/s, 0.01 rad) so float noise never trips them but any tuning change does:
 
 - `crates/minecart_sim/golden/r2_demo_loop.txt`: the R2 demo loop with a scripted two-wheel window (lean 1.0 at 8–8.5 s, the balance controller holding 25° to 14 s, then the four-wheel bot), 60 s at 0.5 s. **This is the feel guard**: it only depends on `SimParams` and the demo pieces.
-- `crates/minecart_sim/golden/seed_1_bot.txt`: planner + sim on seed 1 with the bot, 90 s. Changes whenever the planner or the sim changes.
-- `crates/minecart_gen/golden/planner_seeds.txt`: a hash of the planned geometry for seven seeds.
+- `crates/minecart_sim/golden/obstacles_bot.txt`: the yard's obstacles' lap with the bot, 90 s. Changes whenever that lap or the sim changes.
 
 `UPDATE_GOLDEN=1 cargo test` rewrites them; do it in the same commit as the deliberate change and say so in the message.
 

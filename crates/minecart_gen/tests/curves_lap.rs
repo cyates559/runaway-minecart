@@ -34,7 +34,6 @@ fn the_curves_lap_is_laid_in_rock() {
                 blocked.push((s, up));
             }
         }
-        yard::stretch_at(s as f64);
     }
     println!("rock in the cart's way at (m along, m over the rails): {blocked:?}");
     assert!(blocked.is_empty());

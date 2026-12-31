@@ -91,9 +91,8 @@ pub enum Piece {
     Grade { len: f64, pitch_delta: f64 },
     /// One branch of a switch (SPEC §5.4, R5): an unbanked arc of `radius` through `angle`
     /// yawing away from the sibling branch (`side` +1 = the left branch, −1 = the right one).
-    /// Both branches of a switch start tangent at the frog; this piece is their lateral
-    /// separation geometry (`switch_sep_len`), long enough that the two are at least `clearance`
-    /// apart when the clearance check resumes at `clearance_path_skip`.
+    /// Both branches of a switch start tangent at the frog; this piece takes them
+    /// apart sideways.
     Fork { side: f64, radius: f64, angle: f64 },
     /// A turn as the one world lays it (round W2, DECISIONS 2026-12-21 "turns and banking
     /// are one formula"): `radius` through `angle` (positive = left), banked `bank` into the

@@ -39,7 +39,7 @@ fn the_lanes_have_room_for_the_cart_and_the_wide_sets() {
     let (mut buried, mut looked, mut s) = (0, 0, sets.s0 + 4.0);
     while s < sets.s1 {
         let f = main.eval(s);
-        assert!(params.space.enabled && planner.space().timbered_at(s).is_some());
+        assert!(params.space.yard && planner.space().timbered_at(s).is_some());
         for x in [sets.x0 - 1.9, sets.x1 + 1.9] {
             let at = |up: f64| f.pos + f.right * x + f.up * up;
             assert!(

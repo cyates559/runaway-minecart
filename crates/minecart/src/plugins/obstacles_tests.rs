@@ -23,7 +23,7 @@ const IN_IT: &str = "MINECART_OBSTACLES_LAP";
 #[test]
 fn the_game_draws_the_obstacles_where_they_are_met() {
     if std::env::var(IN_IT).is_ok() {
-        let w = Lap::of("obstacles", 0.0);
+        let w = Lap::of("obstacles");
         boulders_lie_on_mangled_rails(&w);
         timber_under_a_missing_rail_is_damaged(&w);
         a_wreck_meets_the_rock_that_is_drawn(&w);

@@ -330,14 +330,12 @@ pub enum DerailCause {
     BadLanding,
     /// Came down inside a full gap (too slow to clear it, SPEC §7.2).
     MissedGap,
-    /// Ran off the end of the rails at a dead end (SPEC §4.5, §5.4: a Trap's collapsed end).
+    /// Ran off the end of the rails at a dead end (SPEC §4.5).
     RanOffEnd,
     /// The cart's section met a side obstacle (SPEC §7.2, R7): not dodged, or not far enough.
     HitObstacle,
-    /// Ran into a Trap's buffer stop (R7).
+    /// Ran into a buffer stop (R7).
     HitBufferStop,
-    /// Ran into a Trap's rockfall across the rails (R7).
-    HitRockfall,
     /// Ran onto the rails a boulder mangled, and into it (round `obstacles`).
     HitBoulder,
     /// Ran into a cart full of TNT that closes the track (round `tnt-cart`).
@@ -360,7 +358,6 @@ impl DerailCause {
             DerailCause::RanOffEnd => "ran off the end of the track",
             DerailCause::HitObstacle => "hit the beam",
             DerailCause::HitBufferStop => "hit the buffer stop",
-            DerailCause::HitRockfall => "ran into the rockfall",
             DerailCause::HitBoulder => "ran into the boulder",
             DerailCause::HitTntCart => "ran into the TNT cart",
             DerailCause::HitRocks => "hit the fallen rocks",
@@ -609,7 +606,6 @@ pub fn step(
                                 state.s = hz.s0;
                                 let cause = match kind {
                                     BlockKind::BufferStop => DerailCause::HitBufferStop,
-                                    BlockKind::Rockfall => DerailCause::HitRockfall,
                                     BlockKind::Boulder(_) => DerailCause::HitBoulder,
                                     BlockKind::RailsEnd(_) => DerailCause::RanOffEnd,
                                     BlockKind::Tnt(_) => DerailCause::HitTntCart,
@@ -1118,6 +1114,7 @@ mod tests {
 
     use super::*;
     use minecart_gen::track::{Piece, RepeatingSource, TurtleState};
+    use minecart_gen::yard;
 
     const DT: f64 = 1.0 / 120.0;
 
@@ -2075,12 +2072,14 @@ mod tests {
         }
     }
 
-    /// Drives the sim on a planner-generated track exactly like the app does: the planner runs
+    /// Drives the sim round the obstacles' lap of the yard exactly like the app does: the planner runs
     /// at segment-entry events, a switch is resolved from the lean just before the frog (R5),
     /// and the friction scale comes from the segment the cart is on.
     struct Run {
         planner: Planner,
         track: Track,
+        /// Whether the planner lays on as the cart rides.
+        lays: bool,
         st: CartState,
         params: SimParams,
         t: f64,
@@ -2096,15 +2095,24 @@ mod tests {
     }
 
     impl Run {
-        fn new(seed: u64, start_s: f64, mode: RollMode) -> Self {
-            let plan = PlanParams::default();
-            let mut planner = Planner::new(seed, plan);
+        fn new(start_s: f64, mode: RollMode) -> Self {
+            assert!(yard::use_lap("obstacles"));
+            let mut planner = Planner::new(1, PlanParams::lap());
             let mut track = Track::new();
             planner.maintain(&mut track, start_s);
             Self {
+                lays: true,
+                ..Self::over(planner, track, start_s, mode)
+            }
+        }
+
+        /// Over a track that is laid already.
+        fn over(planner: Planner, track: Track, start_s: f64, mode: RollMode) -> Self {
+            Self {
+                st: CartState::at_speed(start_s, planner.params.v_start),
                 planner,
                 track,
-                st: CartState::at_speed(start_s, plan.v_start),
+                lays: false,
                 params: SimParams {
                     roll_mode: mode,
                     ..SimParams::default()
@@ -2148,7 +2156,9 @@ mod tests {
 
         fn step(&mut self, input: &CartInput) -> StepReport {
             self.resolve_switches();
-            self.planner.maintain(&mut self.track, self.st.s);
+            if self.lays {
+                self.planner.maintain(&mut self.track, self.st.s);
+            }
             self.track.drop_before(self.st.s - 120.0);
             if let Some(seg) = self.track.segment_at(self.st.s) {
                 self.params.friction_scale = seg.info.friction_scale;
@@ -2164,6 +2174,19 @@ mod tests {
             self.last = rep;
             self.last_input = *input;
             rep
+        }
+
+        /// The bot that keeps off the closed lanes, as the game's `--bot`.
+        fn bot() -> crate::bot::BotParams {
+            crate::bot::BotParams {
+                shun_stops: true,
+                ..Default::default()
+            }
+        }
+
+        /// Whether the lap is over.
+        fn round(&self) -> bool {
+            self.st.s >= yard::LAP_START + yard::lap().len - 1.0
         }
 
         /// One step driven by the fairness bot (R6): returns what it did.
@@ -2183,11 +2206,11 @@ mod tests {
         let mut hashes = Vec::new();
         let mut script: Option<Vec<(minecart_gen::track::Route, bool)>> = None;
         for offset in [0.0, 0.05, 0.1] {
-            let mut run = Run::new(77, 20.0 + offset, RollMode::Physical);
+            let mut run = Run::new(2.0 + offset, RollMode::Physical);
             run.replay = script.clone();
             let mut seen: Vec<(minecart_gen::track::SegmentId, u64)> = Vec::new();
-            let bp = crate::bot::BotParams::default();
-            while run.st.s < 2500.0 && run.st.mode != Mode::Derailed && run.t < 600.0 {
+            let bp = Run::bot();
+            while !run.round() && run.st.mode != Mode::Derailed && run.t < 600.0 {
                 run.step_bot(&bp);
                 for seg in run.track.segments() {
                     // The final geometry: a stub is recorded once it is cut.
@@ -2229,17 +2252,10 @@ mod tests {
     #[test]
     fn lean_at_the_frog_picks_the_branch() {
         for lean in [-0.6, 0.6, 0.0] {
-            let mut run = Run::new(3, 20.0, RollMode::Kinematic);
-            let bp = crate::bot::BotParams::default();
+            let (planner, track) = minecart_gen::track::varied::open_switch();
+            let mut run = Run::over(planner, track, 2.0, RollMode::Kinematic);
             let mut inp = CartInput::default();
-            let sw = loop {
-                let (rep, _) = run.step_bot(&bp);
-                inp.lean = four_wheel_bot(&run.params, &rep);
-                if let Some(sw) = run.track.next_switch() {
-                    break *sw;
-                }
-                assert!(run.st.s < 3000.0 && run.st.mode == Mode::OnRail);
-            };
+            let sw = *run.track.next_switch().expect("the switch");
             // (The approach below is driven by hand so the lean is exactly the test's.)
             let frog = sw.frog_s;
             let dz = run.planner.params.switch_deadzone;
@@ -2278,36 +2294,26 @@ mod tests {
     }
 
     /// The fairness bot (SPEC §14, R6): a driver that reads every hazard's tell no earlier than
-    /// the planner promised it is visible, lifts for one-sided gaps `lift_lead` before them,
-    /// flies full gaps un-braked and leans away from Trap defaults must get through every seed
-    /// in both player modes with zero deaths; every death would be an unfair one. The planner
-    /// plans survivability against `Physical` (DECISIONS 2026-12-04), so `Kinematic` must pass
-    /// too. Also checks that the bot had at least 0.4 s between the tell coming into view and
-    /// the moment it had to start its lift, and that gaps and jumps were actually met.
+    /// it is visible, lifts for one-sided gaps `lift_lead` before them and leans away from
+    /// closed lanes must get round the obstacles in both player modes; every death would be an
+    /// unfair one. Also checks that the bot had at least 0.4 s between the tell coming into view
+    /// and the moment it had to start its lift, and that gaps and rocks were actually met.
     #[test]
-    fn fairness_bot_survives_planned_tracks_with_zero_unfair_deaths() {
-        use crate::bot::{BotAction, BotParams};
+    fn fairness_bot_survives_the_obstacles_with_zero_unfair_deaths() {
+        use crate::bot::BotAction;
         use minecart_gen::track::HazardKind;
-        let seeds: u64 = std::env::var("MINECART_SEEDS")
-            .ok()
-            .and_then(|s| s.parse().ok())
-            .unwrap_or(20);
-        let bp = BotParams::default();
-        let (mut holds, mut flights, mut gaps_crossed, mut traps_avoided, mut dodges) =
-            (0, 0, 0, 0, 0);
-        for seed in 1..=seeds {
+        let bp = Run::bot();
+        let (mut holds, mut gaps_crossed, mut dodges) = (0, 0, 0);
+        {
             for mode in RollMode::PLAYER {
-                let mut run = Run::new(seed, 20.0, mode);
+                let mut run = Run::new(2.0, mode);
                 let mut last_action = BotAction::Cruise;
                 let mut lifting_for: Option<f64> = None;
-                while (run.st.s < 3000.0 || run.st.mode == Mode::Airborne)
+                while (!run.round() || run.st.mode == Mode::Airborne)
                     && run.st.mode != Mode::Derailed
                     && run.t < 600.0
                 {
-                    let (rep, action) = run.step_bot(&bp);
-                    if rep.lifted_off {
-                        flights += 1;
-                    }
+                    let (_, action) = run.step_bot(&bp);
                     match action {
                         BotAction::Lift(side) if !matches!(last_action, BotAction::Lift(_)) => {
                             // The lift starts: the tell must already have been in view for a
@@ -2322,7 +2328,7 @@ mod tests {
                                 .expect("the gap or beam the bot lifts for");
                             assert!(
                                 run.st.s - hz.see_from_s >= 0.4 * v,
-                                "seed {seed} {mode:?}: {} at {:.0} m seen from {:.0} m, lift at {:.0} m ({:.1} m/s)",
+                                "{mode:?}: {} at {:.0} m seen from {:.0} m, lift at {:.0} m ({:.1} m/s)",
                                 hz.name(),
                                 hz.s0,
                                 hz.see_from_s,
@@ -2335,7 +2341,6 @@ mod tests {
                             lifting_for = Some(hz.s0);
                         }
                         BotAction::Hold(_) => holds += 1,
-                        BotAction::Choose(_) => traps_avoided += 1,
                         _ => {}
                     }
                     if let (Some(s0), BotAction::Cruise | BotAction::Land) = (lifting_for, action) {
@@ -2349,33 +2354,27 @@ mod tests {
                 assert_eq!(
                     run.st.mode,
                     Mode::OnRail,
-                    "seed {seed} {mode:?}: UNFAIR DEATH {:?} at s = {:.0} on {:?} (choices {:?})",
+                    "{mode:?}: UNFAIR DEATH {:?} at s = {:.0} on {:?} (choices {:?})",
                     run.st.derail_cause,
                     run.st.s,
                     run.track.segment_at(run.st.s).map(|s| s.piece),
                     run.choices
                 );
-                assert!(
-                    run.st.s >= 3000.0,
-                    "seed {seed} {mode:?} stalled at {}",
-                    run.st.s
-                );
+                assert!(run.round(), "{mode:?} stalled at {}", run.st.s);
                 // An un-braked cart never stalls on a planned track (the speed floor, SPEC
                 // §5.3), so the runaway cart (§7.6) never appears for it.
                 assert!(
                     run.runaway_events.is_empty(),
-                    "seed {seed} {mode:?}: runaway events {:?}",
+                    "{mode:?}: runaway events {:?}",
                     run.runaway_events
                 );
             }
         }
-        eprintln!("{seeds} seeds × 2 modes: {gaps_crossed} one-sided gaps and beams passed ({holds} hold steps, {dodges} dodges), {flights} flights, {traps_avoided} steps leaning away from a Trap default");
-        assert!(
-            gaps_crossed >= seeds as usize,
-            "{gaps_crossed} gaps crossed"
+        eprintln!(
+            "{gaps_crossed} missing rails and rocks passed ({holds} hold steps, {dodges} dodges)"
         );
-        assert!(dodges >= seeds as usize / 4, "{dodges} dodges");
-        assert!(flights > 0);
+        assert!(gaps_crossed >= 10, "{gaps_crossed} gaps crossed");
+        assert!(dodges >= 4, "{dodges} dodges");
     }
 
     /// R6: a full gap on a hand-built track. At speed the cart leaves at the lip, flies and
@@ -2448,120 +2447,6 @@ mod tests {
         assert_eq!(st.derail_cause, Some(DerailCause::MissedGap));
         assert!(st.s > s0 && st.s < s1, "fell inside the gap at {}", st.s);
         assert!(st.air.is_some(), "crash site kept");
-    }
-
-    /// R6: a Trap branch ends at its rubble pile. Riding onto it (replaying the Trap route at
-    /// the frog) the cart runs off the end of the rails and derails exactly there; the four
-    /// wheel bot alone dies in the first one-sided gap it meets.
-    #[test]
-    fn dead_ends_derail_and_gaps_kill_a_four_wheel_cart() {
-        use minecart_gen::track::HazardKind;
-        // Find a seed whose first switch has a Trap route, drive the bot to the frog, then
-        // replay that route.
-        let mut found = false;
-        for seed in 1..=40u64 {
-            let mut probe = Run::new(seed, 20.0, RollMode::Physical);
-            let bp = crate::bot::BotParams::default();
-            let sw = loop {
-                probe.step_bot(&bp);
-                if let Some(sw) = probe.track.next_switch() {
-                    break Some(*sw);
-                }
-                if probe.st.s > 3000.0 || probe.st.mode != Mode::OnRail {
-                    break None;
-                }
-            };
-            let Some(sw) = sw else { continue };
-            let Some(trap_route) = sw.routes().find_map(|(r, id)| {
-                probe
-                    .track
-                    .segment_by_id(id)
-                    .and_then(|seg| seg.branch)
-                    .filter(|b| b.kind == minecart_gen::track::BranchKind::Trap)
-                    .map(|_| r)
-            }) else {
-                continue;
-            };
-            found = true;
-            let mut run = Run::new(seed, 20.0, RollMode::Physical);
-            run.replay = Some(vec![(trap_route, false)]);
-            let mut end = None;
-            while run.st.mode != Mode::Derailed && run.t < 300.0 {
-                run.step_bot(&bp);
-                if end.is_none() {
-                    if let Some(seg) = run.track.segment_at(run.st.s) {
-                        if seg.ends_dead() {
-                            end = Some(seg.s_end());
-                            let hz = seg
-                                .hazards
-                                .iter()
-                                .find(|h| h.kind == HazardKind::DeadEnd)
-                                .unwrap();
-                            assert!((hz.s1 - seg.s_end()).abs() < 1e-6);
-                            assert!((hz.s0 - sw.frog_s).abs() < 1e-6, "tell from the frog");
-                        }
-                    }
-                }
-            }
-            assert_eq!(
-                run.st.mode,
-                Mode::Derailed,
-                "seed {seed}: rode past the dead end?"
-            );
-            assert_eq!(
-                run.st.derail_cause,
-                Some(DerailCause::RanOffEnd),
-                "seed {seed}"
-            );
-            let end = end.expect("was on the dead-end segment");
-            assert!(
-                (run.st.s - end).abs() < 1e-6,
-                "derailed at {} not at the end {end}",
-                run.st.s
-            );
-            // The shortest Trap ends 50 m past the frog (`PlanParams::trap_floor`).
-            assert!(run.st.s > sw.frog_s + 49.0);
-            break;
-        }
-        assert!(found, "no Trap in the first switch of 40 seeds");
-
-        // A four-wheel cart that never lifts dies at the first one-sided gap.
-        let mut died = false;
-        for seed in 1..=40u64 {
-            let mut run = Run::new(seed, 20.0, RollMode::Physical);
-            let mut inp = CartInput::default();
-            let mut gap_ahead = None;
-            while run.st.mode != Mode::Derailed && run.st.s < 3000.0 && run.t < 400.0 {
-                let rep = run.step(&inp);
-                inp.lean = four_wheel_bot(&run.params, &rep);
-                if gap_ahead.is_none() {
-                    gap_ahead = run
-                        .track
-                        .hazards_ahead(run.st.s)
-                        .into_iter()
-                        .find(|(_, h)| matches!(h.kind, HazardKind::OneSidedGap { .. }))
-                        .map(|(_, h)| h);
-                }
-            }
-            if let (Some(hz), Mode::Derailed) = (gap_ahead, run.st.mode) {
-                if run.st.s >= hz.s0 - 0.5 && run.st.s <= hz.s1 + 0.5 {
-                    assert!(
-                        matches!(
-                            run.st.derail_cause,
-                            Some(DerailCause::FellInGap | DerailCause::RailEnd)
-                        ),
-                        "{:?}",
-                        run.st.derail_cause
-                    );
-                    died = true;
-                    break;
-                }
-            }
-        }
-        assert!(
-            died,
-            "no four-wheel cart died in a one-sided gap over 40 seeds"
-        );
     }
 
     /// Put a hazard record on the first segment of a hand-built track.
@@ -2669,36 +2554,33 @@ mod tests {
         }
     }
 
-    /// R7: a Trap's buffer stop or rockfall stops the cart dead where its front meets it.
+    /// R7: a buffer stop stops the cart dead where its front meets it.
     #[test]
     fn a_block_stops_the_cart_where_its_front_meets_it() {
         use minecart_gen::track::{BlockKind, Hazard, HazardKind};
-        for (kind, cause) in [
-            (BlockKind::BufferStop, DerailCause::HitBufferStop),
-            (BlockKind::Rockfall, DerailCause::HitRockfall),
-        ] {
-            let mut track = straight(-3.0, 300.0);
-            with_hazard(
-                &mut track,
-                Hazard {
-                    kind: HazardKind::Block { kind },
-                    s0: 200.0,
-                    s1: 200.0,
-                    tell_s: 100.0,
-                    see_from_s: 50.0,
-                    t_react: 3.0,
-                    v_hi: 15.0,
-                    look: 0,
+        let mut track = straight(-3.0, 300.0);
+        with_hazard(
+            &mut track,
+            Hazard {
+                kind: HazardKind::Block {
+                    kind: BlockKind::BufferStop,
                 },
-            );
-            let params = SimParams::default();
-            let mut st = moving(150.0, 12.0);
-            while st.s < 250.0 && st.mode == Mode::OnRail {
-                step(&mut st, &CartInput::default(), &params, &track, DT);
-            }
-            assert_eq!(st.derail_cause, Some(cause));
-            assert!((st.s - 200.0).abs() < 1e-6, "stopped at {}", st.s);
+                s0: 200.0,
+                s1: 200.0,
+                tell_s: 100.0,
+                see_from_s: 50.0,
+                t_react: 3.0,
+                v_hi: 15.0,
+                look: 0,
+            },
+        );
+        let params = SimParams::default();
+        let mut st = moving(150.0, 12.0);
+        while st.s < 250.0 && st.mode == Mode::OnRail {
+            step(&mut st, &CartInput::default(), &params, &track, DT);
         }
+        assert_eq!(st.derail_cause, Some(DerailCause::HitBufferStop));
+        assert!((st.s - 200.0).abs() < 1e-6, "stopped at {}", st.s);
     }
 
     /// SPEC §7.6 (R7): braking to a stop on a flat, or stalling on a climb and rolling back,
@@ -2790,19 +2672,15 @@ mod tests {
     #[test]
     #[ignore]
     fn debug_bot_run() {
-        let bp = crate::bot::BotParams::default();
-        let seed: u64 = std::env::var("DBG_SEED")
-            .ok()
-            .and_then(|s| s.parse().ok())
-            .unwrap_or(2);
+        let bp = Run::bot();
         let mode = if std::env::var("DBG_KIN").is_ok() {
             RollMode::Kinematic
         } else {
             RollMode::Physical
         };
-        let mut run = Run::new(seed, 20.0, mode);
+        let mut run = Run::new(2.0, mode);
         let mut log: std::collections::VecDeque<String> = std::collections::VecDeque::new();
-        while run.st.mode != Mode::Derailed && run.st.s < 3000.0 && run.t < 600.0 {
+        while run.st.mode != Mode::Derailed && !run.round() && run.t < 600.0 {
             let (rep, action) = run.step_bot(&bp);
             log.push_back(format!(
                 "t {:.2} s {:.1} v {:.1} phi {:.1} pivot {:?} y {:+.2} xeff {:+.2} rails {:?} {:?}",
@@ -2913,13 +2791,13 @@ mod tests {
         golden_compare("r2_demo_loop", lines);
     }
 
-    /// Planner + sim on seed 1 with the bot: guards the planner's output and the airborne
+    /// Planner + sim round the obstacles' lap with the bot: guards the track and the two-wheel
     /// physics together.
     #[test]
-    fn golden_run_seed_1() {
-        let mut run = Run::new(1, 20.0, RollMode::Physical);
-        let mut lines = vec!["# t s v phi mode (seed 1, fairness bot)".to_string()];
-        let bp = crate::bot::BotParams::default();
+    fn golden_run_round_the_obstacles() {
+        let mut run = Run::new(2.0, RollMode::Physical);
+        let mut lines = vec!["# t s v phi mode (the obstacles' lap, fairness bot)".to_string()];
+        let bp = Run::bot();
         let steps = (90.0 / DT).round() as usize;
         for k in 0..=steps {
             if k % 60 == 0 {
@@ -2937,6 +2815,6 @@ mod tests {
             run.st.derail_cause,
             run.st.s
         );
-        golden_compare("seed_1_bot", lines);
+        golden_compare("obstacles_bot", lines);
     }
 }

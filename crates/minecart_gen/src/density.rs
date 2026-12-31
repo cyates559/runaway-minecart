@@ -1,7 +1,7 @@
 //! The density field (SPEC §6.1): `density(p) > 0` is solid rock. Base solid, carved by a
 //! swept pill around every track segment (the greybox tube's cross-section: a circle about an
 //! axis above the rails, cut flat by a floor below them; a trench under a full gap; a pocket
-//! past a dead end for its rubble), the clearance envelope kept empty, fbm roughness on the
+//! past a cut stub's end), the clearance envelope kept empty, fbm roughness on the
 //! walls, a near-flat floor so the dressing sits on it. Everything is a function of the world
 //! position, the seed and the carve list alone, so a chunk meshes the same whenever it is built
 //! (SPEC §14 chunk-hash determinism). f64, Bevy-free.
@@ -14,7 +14,7 @@ use crate::mesh::{BlockClass, ChunkCoord, Field, MeshStyle, CHUNK_CELLS};
 use crate::noise::{fbm, gradient_noise};
 use crate::rng::mix64;
 use crate::space::{Section, SpaceKind, SpaceLayout, SpaceParams};
-use crate::track::{BlockKind, BranchKind, Frame, HazardKind, NodeKind, Segment, SegmentId, Track};
+use crate::track::{Frame, HazardKind, NodeKind, Segment, SegmentId, Track};
 
 /// Depth of the pit under a full gap, metres below the tunnel floor, and the ramp at each end
 /// (R6; the greybox tube and the voxel floor both read these).
@@ -24,15 +24,6 @@ pub const GAP_PIT_RAMP: f64 = 1.5;
 /// beyond the gap (R10, user: the bed tapers out and "the final metres of rail stand on a
 /// timber bent"), so the lip reads as track hanging over the drop.
 pub const GAP_PIT_LEAD: f64 = 3.0;
-/// A Trap's dead end is closed by the rock itself (user, 2026-12-18: "remove all the square
-/// blocks ... from rubble from all obstacles and traps... they don't fit with the world"; a
-/// pile of boxes in a pocket before): a slope of solid rock ([`Plug::scree`]) that starts
-/// this high where the rails end (or at a rockfall's face, where the cart's front stops) and
-/// rises this much per metre along the track until it meets the roof.
-/// Past a collapse's last rail the slope starts this much later, so the rails' end is clear.
-pub const SCREE_GAP: f64 = 0.3;
-pub const SCREE_STEP: f64 = 0.7;
-pub const SCREE_RISE: f64 = 1.3;
 /// The carve runs this far behind the first sample of a run, then closes: the cart starts in a
 /// tunnel, not against a wall.
 pub const START_CARVE_BACK: f64 = 10.0;
@@ -91,17 +82,13 @@ const GRAVEL_BELOW: f64 = 2.5;
 const GRAVEL_ABOVE: f64 = 0.5;
 
 /// The open span's clear zone (R10 item 17, user 2026-12-17: "so many rocks in the track in
-/// this cavern", seen at s = 13209 of seed 13466426571386268339, a sky cut): in a hall or a
-/// sky cut the rock keeps `HALL_CLEAR_HALF_WIDTH` clear of the track on either side up to
-/// `HALL_CLEAR_ABOVE` over the rails; under them `HALL_CLEAR_BELOW` in a hall (the trestle
-/// stands on the hall's floor far below) and `SKY_CLEAR_BELOW` in a sky cut (the track runs
-/// on the canyon's floor, whose 3 m roughness rose to the rails beside the track). Through a
-/// mouth the zone grows from the clearance envelope with the span blend `big`, so the tunnel
-/// before it is unchanged.
+/// this cavern"): in a hall the rock keeps `HALL_CLEAR_HALF_WIDTH` clear of the track on either
+/// side up to `HALL_CLEAR_ABOVE` over the rails and `HALL_CLEAR_BELOW` under them (the trestle
+/// stands on the hall's floor far below). Through a mouth the zone grows from the clearance
+/// envelope with the span blend `big`, so the tunnel before it is unchanged.
 pub const HALL_CLEAR_HALF_WIDTH: f64 = 3.0;
 pub const HALL_CLEAR_BELOW: f64 = 1.5;
 pub const HALL_CLEAR_ABOVE: f64 = 3.0;
-pub const SKY_CLEAR_BELOW: f64 = 0.5;
 
 /// Thin rock between a hall and a tunnel beside it melts (user, 2026-12-18: "floating rock
 /// behind me from the switch behind me meeting the cavern", seed 17816902216333056244 at
@@ -125,23 +112,18 @@ fn smooth_min(a: f64, b: f64, k: f64) -> f64 {
 const ZONE_Z_SLACK: f64 = 0.25;
 
 /// The open span zone's box at blend `big`: (half-width, below, above), metres.
-fn hall_zone(big: f64, open_top: bool) -> (f64, f64, f64) {
+fn hall_zone(big: f64) -> (f64, f64, f64) {
     let b = big.clamp(0.0, 1.0);
-    let below = if open_top {
-        SKY_CLEAR_BELOW
-    } else {
-        HALL_CLEAR_BELOW
-    };
     (
         ENVELOPE_HALF_WIDTH + (HALL_CLEAR_HALF_WIDTH - ENVELOPE_HALF_WIDTH) * b,
-        ENVELOPE_BELOW + (below - ENVELOPE_BELOW) * b,
+        ENVELOPE_BELOW + (HALL_CLEAR_BELOW - ENVELOPE_BELOW) * b,
         ENVELOPE_ABOVE + (HALL_CLEAR_ABOVE - ENVELOPE_ABOVE) * b,
     )
 }
 
 /// Whether a point at a hall pill's local coordinates (from the rails) lies in its clear zone.
-fn in_hall_zone(big: f64, open_top: bool, x: f64, y: f64, z_pen: f64) -> bool {
-    let (hw, below, above) = hall_zone(big, open_top);
+fn in_hall_zone(big: f64, x: f64, y: f64, z_pen: f64) -> bool {
+    let (hw, below, above) = hall_zone(big);
     z_pen < ZONE_Z_SLACK && x.abs() < hw && y > -below && y < above
 }
 
@@ -255,13 +237,6 @@ impl BedJoints {
     }
 }
 
-/// R10 fix (user, 2026-12-17: the sky-cut walls "end in floating blocks where the chunks
-/// stop"): a sky cut is a canyon in a plateau at the wall height. Every `LID_SPACING` metres
-/// of a cut one pill is a lid pill: above the rim the field is air across a box wider and
-/// longer than any chunk the cut lists, so the last meshed chunks close the rim instead of
-/// ending in an open edge.
-pub const LID_SPACING: f64 = 24.0;
-
 /// Depth of the pit under the tunnel floor at arc length `s` (zero outside full gaps).
 pub fn gap_pit_depth(seg: &Segment, s: f64) -> f64 {
     seg.hazards
@@ -277,57 +252,13 @@ pub fn gap_pit_depth(seg: &Segment, s: f64) -> f64 {
 }
 
 /// How far past a segment's last sample its carve continues at full section before the rock
-/// closes it: a buffer stop's pocket holds the stop (the hemisphere of the last pill then
-/// closes behind); a Trap's other endings and a cut stub get a short pocket that a rock plug
-/// fills (a scree slope, the §6.1 plug); an open leaf is continued by the next segment and
-/// gets none.
+/// closes it: a cut stub gets a short pocket that a rock plug fills (the §6.1 plug); an open
+/// leaf is continued by the next segment and gets none.
 pub fn end_extension(seg: &Segment) -> f64 {
-    if !seg.ends_dead() {
-        return 0.0;
-    }
-    let trap_end = seg.hazards.iter().any(|h| h.kind == HazardKind::DeadEnd);
-    if !trap_end {
-        return 1.0;
-    }
-    let buffer = seg.hazards.iter().any(|h| {
-        matches!(
-            h.kind,
-            HazardKind::Block {
-                kind: BlockKind::BufferStop
-            }
-        )
-    });
-    if buffer {
-        3.0
-    } else {
+    if seg.ends_dead() {
         1.0
-    }
-}
-
-/// Where the rock slope that closes a Trap's dead end starts, as an arc length: a rockfall's
-/// face (the cart's front stops there, metres before the rails end; the rails beyond are
-/// buried), [`SCREE_GAP`] past the rails' end of a collapse. `None` for a buffer stop (its pocket closes behind it) and for every segment
-/// that is not a Trap's end.
-pub fn scree_start(seg: &Segment) -> Option<f64> {
-    if !seg.ends_dead() || !seg.hazards.iter().any(|h| h.kind == HazardKind::DeadEnd) {
-        return None;
-    }
-    match seg.hazards.iter().find_map(|h| match h.kind {
-        HazardKind::Block { kind } => Some((kind, h.s0)),
-        _ => None,
-    }) {
-        // (A boulder or a cart full of TNT is on a lane that runs on, never at a Trap's end.)
-        Some((
-            BlockKind::BufferStop
-            | BlockKind::Boulder(_)
-            | BlockKind::RailsEnd(_)
-            | BlockKind::Tnt(_),
-            _,
-        )) => None,
-        Some((BlockKind::Rockfall, at)) => {
-            Some((at + crate::track::CART_LENGTH * 0.5).clamp(seg.s_start(), seg.s_end()))
-        }
-        None => Some(seg.s_end() + SCREE_GAP),
+    } else {
+        0.0
     }
 }
 
@@ -404,7 +335,7 @@ pub struct DensityParams {
     /// steps beside the sloped bed read as gravel). sRGB, the ballast's colour by default.
     pub gravel: [f32; 3],
     pub gravel_reach: f64,
-    /// R10: a second, low-frequency roughness inside caverns and sky cuts (amplitude in
+    /// R10: a second, low-frequency roughness inside caverns (amplitude in
     /// metres at the middle of a span, fading over the mouth; its base wavelength), so a
     /// hall is not a scaled-up tube.
     pub cavern_noise: f64,
@@ -525,8 +456,6 @@ pub struct CarveSample {
     pub floor: f64,
     /// Half the spacing to the neighbouring pills: the straight part of this one.
     pub half_len: f64,
-    /// A Trap branch: the rock is darker and browner (the R6 tell carried into the terrain).
-    pub trap: bool,
     pub s: f64,
     pub seg: SegmentId,
     /// A tunnel beside another track's hall ([`crate::halls::HallPlace::Near`]): thin rock
@@ -544,26 +473,16 @@ pub struct CarveSample {
     /// R10 open spans. The section's circle is centred `axis` above the rail plane (the
     /// tunnel's `axis_height`; a cavern's dome centre); a box slot `slot_hw` wide reaches
     /// from the floor up to the axis (the pit trench under a full gap, or a hall's walls);
-    /// `x_off` shifts the whole section sideways (the hall wanders); `open_top` makes the
-    /// slot a canyon with no ceiling whose half-width grows by `flare` per metre of height;
+    /// `x_off` shifts the whole section sideways (a hollow to one side);
     /// `big` is the span blend in `[0, 1]` that scales the low-frequency roughness.
     pub axis: f64,
     pub slot_hw: f64,
     pub x_off: f64,
-    pub open_top: bool,
-    pub flare: f64,
     pub big: f64,
     /// How far beyond `reach` this pill's carve extends: sideways, up and down (a world-axis
     /// box around `pos`), and the box's half-diagonal for the sphere test.
     pub ext: DVec3,
     pub ext_r: f64,
-    /// A lid pill of a sky cut (R10 fix, see [`LID_SPACING`]): above `top` (metres over the
-    /// rails) the field is air across a box `lid_hw` wide, `lid_hl` long and `lid_h` tall.
-    /// `top` is infinite on every other pill.
-    pub top: f64,
-    pub lid_hw: f64,
-    pub lid_hl: f64,
-    pub lid_h: f64,
     /// The pill carries a ballast bed (a bedded piece, no pit, not in a hall): the rock keeps
     /// out of the bed's clear zone (`BED_CLEAR_HALF_WIDTH`, `BED_CLEAR_TOP`).
     pub bed: bool,
@@ -578,21 +497,6 @@ impl CarveSample {
         } else {
             self.roll
         }
-    }
-
-    /// The box this pill is filed under in the candidate grid: its carve, and a lid pill's
-    /// plateau box (world axes, so the longer lid side counts both ways).
-    pub fn file_bounds(&self) -> (DVec3, DVec3) {
-        let (lo, hi) = self.bounds(0.0);
-        if !self.top.is_finite() {
-            return (lo, hi);
-        }
-        let side = self.lid_hw.max(self.lid_hl);
-        let lat = DVec3::new(side, 0.0, side);
-        (
-            lo.min(self.pos - lat),
-            hi.max(self.pos + lat + DVec3::new(0.0, self.top + self.lid_h, 0.0)),
-        )
     }
 
     /// The world-space box this pill can carve, `reach` included.
@@ -629,13 +533,7 @@ fn yard_side_pills(base: &CarveSample, params: &DensityParams) -> [Option<CarveS
     let common = CarveSample {
         half_len: every * 0.5 + step,
         lift: 0.0,
-        open_top: false,
-        flare: 0.0,
         big: 0.0,
-        top: f64::INFINITY,
-        lid_hw: 0.0,
-        lid_hl: 0.0,
-        lid_h: 0.0,
         bed: false,
         near: false,
         ..*base
@@ -691,10 +589,6 @@ pub struct Plug {
     /// Vertical extent relative to the centre (level frame).
     pub y_lo: f64,
     pub y_hi: f64,
-    /// A scree slope instead of a box: the floor's height (relative to the centre) and the
-    /// rock's surface over it, [`SCREE_STEP`] at the box's near end rising [`SCREE_RISE`] per
-    /// metre along the tangent.
-    pub scree: Option<f64>,
     pub seg: SegmentId,
     /// A round column of radius `half_width` about the centre's plumb line in place of the
     /// box (the test yard's rock pier, W1b).
@@ -719,11 +613,7 @@ impl Plug {
         } else {
             (self.half_len - z.abs()).min(self.half_width - x.abs())
         };
-        let sd = side.min(y - self.y_lo).min(self.y_hi - y);
-        match self.scree {
-            Some(floor) => sd.min(floor + SCREE_STEP + SCREE_RISE * (z + self.half_len) - y),
-            None => sd,
-        }
+        side.min(y - self.y_lo).min(self.y_hi - y)
     }
 
     pub fn bound_radius(&self) -> f64 {
@@ -801,7 +691,7 @@ impl TrackCarve {
             plugs: Vec::new(),
             seed,
             params: *params,
-            space: SpaceLayout::new(seed, space),
+            space: SpaceLayout::new(space),
             halls: crate::halls::HallMap::new(
                 params.tunnel_radius,
                 params.axis_height,
@@ -837,9 +727,7 @@ impl TrackCarve {
                         DVec3::new(s / params.radius_wobble_len.max(1.0), 0.37, 0.61),
                     )
         };
-        let trap = seg.info.kind == BranchKind::Trap;
         let carve_reach = self.reach;
-        let mut last_lid: Option<f64> = None;
         let n = seg.samples.len();
         // The tallest predicted flight over an airtime piece, replayed: the tunnel rises with
         // it so the cart has the same headroom in the air as on the rails.
@@ -932,7 +820,6 @@ impl TrackCarve {
                     // R10 fix: the floor drops under a timbered grade or bank, so the cribs show.
                     floor: params.floor - pit - TIMBER_FLOOR_DROP * carry,
                     half_len,
-                    trap,
                     s,
                     seg: seg.id,
                     near: place == crate::halls::HallPlace::Near,
@@ -945,17 +832,11 @@ impl TrackCarve {
                         0.0
                     },
                     x_off: 0.0,
-                    open_top: false,
-                    flare: 0.0,
                     big: 0.0,
                     // A flight lifts the circle's centre by half the lift and grows its radius
                     // by half: `lift` further up, half a lift further out.
                     ext: DVec3::new(lift * 0.5 + swell, lift + swell, 0.0),
                     ext_r: lift + swell,
-                    top: f64::INFINITY,
-                    lid_hw: 0.0,
-                    lid_hl: 0.0,
-                    lid_h: 0.0,
                     bed: carry == 0.0 && pit <= 0.0 && !(sec.kind == SpaceKind::Cavern && t > 0.0),
                 };
                 match sec.kind {
@@ -973,37 +854,9 @@ impl TrackCarve {
                         let lat = t * (hw + sec.x_off.abs()) + 1.0;
                         pill.ext = DVec3::new(lat, t * sec.height + 1.0, t * sec.depth + 1.0);
                     }
-                    SpaceKind::Sky if t > 0.0 => {
-                        // A canyon: the tunnel's crown opens into a flaring slot with no ceiling.
-                        let hw = sec.half_width;
-                        let h = sec.height;
-                        pill.open_top = true;
-                        pill.slot_hw = pill.slot_hw.max(t * hw);
-                        pill.flare = t * space.params.sky_flare;
-                        pill.big = t;
-                        let lat = t * (hw + space.params.sky_flare * h) + 1.0;
-                        pill.ext = DVec3::new(lat, t * h + 1.0, 0.0);
-                        // A lid pill (R10 fix): the plateau at the wall height. Its listing box
-                        // reaches the rolling plateau surface; its air box reaches past every
-                        // chunk the cut lists (a listed chunk overhangs the box by up to a chunk).
-                        if last_lid.is_none_or(|l| s - l >= LID_SPACING) {
-                            last_lid = Some(s);
-                            let chunk = crate::mesh::CHUNK_CELLS as f64 * params.cell_size;
-                            let lat_full = hw + space.params.sky_flare * h + 1.0;
-                            pill.top = h;
-                            pill.lid_hw = lat_full + carve_reach + chunk + 2.0;
-                            pill.lid_hl = LID_SPACING * 0.5 + carve_reach + chunk + 2.0;
-                            pill.lid_h = params.cavern_noise + 1.5 + carve_reach + chunk + 2.0;
-                            pill.ext = DVec3::new(lat, h + params.cavern_noise + 1.5, 0.0);
-                        }
-                    }
                     _ => {}
                 }
                 pill.ext_r = pill.ext.length().max(lift);
-                if pill.top.is_finite() {
-                    let lid = DVec3::new(pill.lid_hw, pill.top + pill.lid_h, pill.lid_hl);
-                    pill.ext_r = pill.ext_r.max(lid.length());
-                }
                 // The test yard's ledges (W1b): the tunnel's pill stays as it is, on its bed, and
                 // pills beside it open the hollow the shelf looks out on.
                 let side = if space.params.yard {
@@ -1086,7 +939,6 @@ impl TrackCarve {
         if !asks.is_empty() {
             self.asks.insert(seg.id, asks);
         }
-        self.add_scree(seg);
         if space.params.yard {
             self.plugs.extend(crate::yard::plugs(seg));
         }
@@ -1097,7 +949,7 @@ impl TrackCarve {
             // A pill whose carve extends past `reach` (a lift, a hall, a canyon) is filed
             // under every cell its extent touches, so a query within `reach` of its section
             // still finds it.
-            let (b_lo, b_hi) = smp.file_bounds();
+            let (b_lo, b_hi) = smp.bounds(0.0);
             let lo = Self::key(b_lo, self.cell);
             let hi = Self::key(b_hi, self.cell);
             for x in lo.0..=hi.0 {
@@ -1238,50 +1090,12 @@ impl TrackCarve {
             half_width: section + 0.2,
             y_lo: pr.floor - 1.5,
             y_hi: pr.axis_height + section + 0.2,
-            scree: None,
             seg: seg.id,
             round: false,
             rough: 0.0,
         };
         self.plugs.push(plug);
         Some(plug)
-    }
-
-    /// Close a Trap's dead end with its rock slope ([`scree_start`]); nothing for any other
-    /// segment, or where the end lies in a hall's air.
-    fn add_scree(&mut self, seg: &Segment) {
-        let Some(start) = scree_start(seg) else {
-            return;
-        };
-        if self.plugs.iter().any(|p| p.seg == seg.id) {
-            return;
-        }
-        let mut f = seg.eval(start);
-        f.pos += f.tangent * (start - seg.s_end()).max(0.0);
-        if self.halls.place(seg.id, start, f.pos, 0.0).t() >= 0.5 {
-            return;
-        }
-        let (right, up) = level_basis(f.tangent);
-        let pr = &self.params;
-        let swell = (self.space.params.timber_radius - pr.tunnel_radius).max(0.0)
-            * self.space.timber_blend(start);
-        let section = pr.tunnel_radius + swell + pr.radius_wobble + pr.wall_noise;
-        // From the start to past where the last pill's round end closes.
-        let len = (seg.s_end() - start).max(0.0) + end_extension(seg) + section + 1.0;
-        self.plugs.push(Plug {
-            pos: f.pos + f.tangent * (len * 0.5),
-            tangent: f.tangent,
-            right,
-            up,
-            half_len: len * 0.5,
-            half_width: section + 0.2,
-            y_lo: pr.floor - 1.5,
-            y_hi: pr.axis_height + section + 0.2,
-            scree: Some(pr.floor),
-            seg: seg.id,
-            round: false,
-            rough: 0.0,
-        });
     }
 
     fn key(p: DVec3, cell: f64) -> (i32, i32, i32) {
@@ -1364,7 +1178,6 @@ pub struct Local {
     /// The bank the clearance envelope leans with at the pill (`CarveSample::leaning`).
     pub roll: (f64, f64),
     pub floor: f64,
-    pub trap: bool,
     pub s: f64,
     /// The open-span blend of the nearest pill (R10): scales the low-frequency roughness.
     pub big: f64,
@@ -1556,24 +1369,9 @@ impl DensityField {
         let dy = y - n.axis - n.lift * 0.5;
         let mut shape = (x * x + dy * dy + z_pen * z_pen).sqrt() - (n.radius + n.lift * 0.5);
         if n.slot_hw > 0.0 {
-            let slot = if n.open_top {
-                // A canyon: no ceiling, walls flaring out with height (the slope makes the
-                // lateral term steeper than a distance, so it is scaled back down).
-                (x.abs() - (n.slot_hw + n.flare * y.max(0.0))) / (1.0 + n.flare * n.flare).sqrt()
-            } else {
-                (x.abs() - n.slot_hw).max(dy)
-            };
+            let slot = (x.abs() - n.slot_hw).max(dy);
             let slot = (slot.max(0.0).powi(2) + z_pen * z_pen).sqrt() + slot.min(0.0);
             shape = shape.min(slot);
-        }
-        if n.top.is_finite() {
-            // The plateau over a sky cut (R10 fix): air above the rim across the lid box. A
-            // Chebyshev bound: exact inside, under the distance outside.
-            let lid = (n.top - y)
-                .max(y - n.top - n.lid_h)
-                .max(x.abs() - n.lid_hw)
-                .max(z.abs() - n.lid_hl);
-            shape = shape.min(lid);
         }
         (shape.max(n.floor - y), x_raw, y, z_pen)
     }
@@ -1628,7 +1426,7 @@ impl DensityField {
             let (sd, x, y, z_pen) = self.pill_sd(n, rel);
             if n.near {
                 best_near = best_near.min(sd);
-            } else if n.big > 0.0 && !n.open_top {
+            } else if n.big > 0.0 {
                 best_hall = best_hall.min(sd);
             }
             zone |= n.bed && in_bed_zone(x, y, z_pen);
@@ -1643,7 +1441,7 @@ impl DensityField {
             }
             // A hall pill: the zone follows the rails (`x` is measured from them, not from the
             // hall's wandering centre line).
-            zone |= n.big > 0.0 && in_hall_zone(n.big, n.open_top, x, y, z_pen);
+            zone |= n.big > 0.0 && in_hall_zone(n.big, x, y, z_pen);
             if n.bed && z_pen <= 0.0 && y > -GRAVEL_BELOW && y < GRAVEL_ABOVE {
                 near = near.min(x.abs());
             }
@@ -1656,7 +1454,6 @@ impl DensityField {
                     z_pen,
                     roll: n.leaning(),
                     floor: n.floor,
-                    trap: n.trap,
                     s: n.s,
                     big: n.big,
                     bed: n.bed,
@@ -1735,7 +1532,7 @@ impl DensityField {
         // The dither follows the roughness profile, so the floor stays nearly clean.
         let d_weight = amp / self.params.wall_noise.max(1e-6);
         let mut out = sd + amp * w_env * n + w_env * d_weight * d;
-        // R10: inside a hall or a canyon a second, slow roughness, fading toward the floor
+        // R10: inside a hall a second, slow roughness, fading toward the floor
         // like the first so the trestle posts find a floor.
         if l.big > 0.0 && self.params.cavern_noise > 0.0 {
             let big = fbm(
@@ -1819,7 +1616,7 @@ impl DensityField {
                 best = sd;
             }
             near |= n.near;
-            hall |= n.big > 0.0 && !n.open_top && !n.near;
+            hall |= n.big > 0.0 && !n.near;
             big = big.max(n.big);
             let h = half_diag;
             zone |= n.bed
@@ -1827,7 +1624,7 @@ impl DensityField {
                 && x.abs() < BED_CLEAR_HALF_WIDTH + h
                 && y > BED_CLEAR_TOP - h
                 && y < BED_CLEAR_CEIL + h;
-            let (hw, below, above) = hall_zone(n.big, n.open_top);
+            let (hw, below, above) = hall_zone(n.big);
             zone |= n.big > 0.0
                 && z_pen < h + ZONE_Z_SLACK
                 && x.abs() < hw + h
@@ -2174,7 +1971,7 @@ impl DensityField {
 
     /// Face colour (sRGB) at a surface point with the given outward normal and occlusion in
     /// `[0, 1]`: rock strata by height with a per-band tint, floor dirt where the face points
-    /// up, the Trap's darker brown, a per-face jitter, and the occlusion darkening.
+    /// up, a per-face jitter, and the occlusion darkening.
     // (The new mine's rock asks it: clippy.toml.)
     #[cfg_attr(not(test), deny(clippy::disallowed_methods))]
     pub fn shade_at(
@@ -2210,9 +2007,6 @@ impl DensityField {
             for (k, v) in c.iter_mut().enumerate() {
                 *v = *v * (1.0 - g) + pr.gravel[k] as f64 * g;
             }
-        }
-        if local.is_some_and(|l| l.trap) {
-            c = [c[0] * 0.78 * 1.04, c[1] * 0.78 * 0.96, c[2] * 0.78 * 0.88];
         }
         // Per-face jitter from the quantised centroid (the same face shades the same in any
         // chunk order).
@@ -2385,76 +2179,27 @@ impl Field for ChunkField<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::track::{PlanParams, Planner, Track};
+    use crate::track::varied;
 
-    fn seed_track(seed: u64, dist: f64) -> Track {
-        let mut track = Track::new();
-        Planner::new(seed, PlanParams::default()).plan_to(&mut track, dist);
-        track
-    }
-
-    /// The rails and the whole clearance envelope are air along every segment; the floor is
-    /// below the ties (SPEC §6.1, R8 checklist "no rock ever intersects the rails or the cart").
     /// The tunnel rises over the tallest predicted flight of an airtime piece so the tub has
     /// its on-rail headroom in the air (user, 2026-12-16: "the crest causes the cart to clip
     /// through the ceiling"); without the lift the same points are rock.
     #[test]
     fn tunnel_follows_the_flight_over_a_crest() {
         use crate::track::SECTION_HEIGHT;
-        type Best = (u64, Track, crate::track::SegmentId, Vec<(f64, f64)>);
-        let mut best: Option<Best> = None;
-        for seed in 1..=24u64 {
-            let track = seed_track(seed, 2200.0);
-            for seg in track.segments() {
-                let Some(top) = seg.info.flight_top else {
-                    continue;
-                };
-                // A flight in plain tunnel: in a hall or a canyon there is air over it anyway.
-                if !SpaceLayout::new(seed, SpaceParams::default())
-                    .open_spans(seg.s_start() - 20.0, seg.s_end() + 20.0)
-                    .is_empty()
-                {
-                    continue;
-                }
-                // Alone: no other track's tunnel within 20 m (a sibling's would clear the
-                // tub top without the lift).
-                let lone = track
-                    .segments()
-                    .filter(|o| {
-                        o.id != seg.id && o.s_end() > seg.s_start() && o.s_start() < seg.s_end()
-                    })
-                    .all(|o| {
-                        o.samples.iter().step_by(4).all(|a| {
-                            seg.samples
-                                .iter()
-                                .step_by(4)
-                                .all(|b| a.frame.pos.distance(b.frame.pos) > 20.0)
-                        })
-                    });
-                if !lone {
-                    continue;
-                }
-                let i = seg.samples.partition_point(|smp| smp.s < top.s_lift - 1e-6);
-                // A flight that runs on into the next piece is checked over both; this test
-                // replays one piece's samples.
-                if i >= seg.samples.len() {
-                    continue;
-                }
-                let Some((_, path)) =
-                    crate::track::simulate_flight_path(top.gravity, &seg.samples, i, top.v)
-                else {
-                    continue;
-                };
-                let h = path.iter().map(|p| p.1).fold(0.0, f64::max);
-                if best
-                    .as_ref()
-                    .is_none_or(|b| b.3.iter().map(|p| p.1).fold(0.0, f64::max) < h)
-                {
-                    best = Some((seed, track.clone(), seg.id, path));
-                }
-            }
-        }
-        let (seed, mut track, id, path) = best.expect("an airtime piece in 24 seeds");
+        let (seed, mut track) = (1, varied::run().1);
+        // The flight that goes highest.
+        let flights = track.segments().filter_map(|seg| {
+            let top = seg.info.flight_top?;
+            let i = seg.samples.partition_point(|smp| smp.s < top.s_lift - 1e-6);
+            let (_, path) =
+                crate::track::simulate_flight_path(top.gravity, &seg.samples, i, top.v)?;
+            Some((seg.id, path))
+        });
+        let height = |path: &[(f64, f64)]| path.iter().map(|p| p.1).fold(0.0, f64::max);
+        let (id, path) = flights
+            .max_by(|a, b| height(&a.1).total_cmp(&height(&b.1)))
+            .expect("the run flies");
         let h_max = path.iter().map(|p| p.1).fold(0.0, f64::max);
         assert!(h_max > 1.0, "tallest predicted flight {h_max:.2} m");
         // On the airtime piece itself (a sibling branch may run at the same arc length).
@@ -2490,18 +2235,16 @@ mod tests {
         }
     }
 
+    /// The rails and the whole clearance envelope are air along every segment; the floor is
+    /// below the ties (SPEC §6.1, R8 checklist "no rock ever intersects the rails or the cart").
     #[test]
     fn track_and_envelope_are_always_air() {
+        let track = varied::run().1;
         for seed in [1u64, 4, 9] {
-            let track = seed_track(seed, 900.0);
             let field = DensityField::new(&track, seed, DensityParams::default());
             let mut checked = 0;
             for seg in track.segments() {
                 for smp in seg.samples.iter().step_by(3) {
-                    // The rails past a rockfall's face are buried (the cart stops at it).
-                    if scree_start(seg).is_some_and(|s0| smp.s > s0 - 1e-6) {
-                        continue;
-                    }
                     let f = &smp.frame;
                     let (right, up) = level_basis(f.tangent);
                     for (x, y) in [
@@ -2531,16 +2274,16 @@ mod tests {
         }
     }
 
-    /// The floor is flat where dressing sits, pits open under full gaps, dead ends get a
-    /// pocket and then close, the run starts in a tunnel that closes behind it.
+    /// The floor is flat where dressing sits, pits open under full gaps, the run starts in a
+    /// tunnel that closes behind it.
     #[test]
-    fn floor_pits_and_dead_end_pockets() {
-        let track = seed_track(18, 700.0);
+    fn the_floor_the_pits_and_the_start() {
+        let track = varied::run().1;
         let field = DensityField::new(&track, 18, DensityParams::default());
         let jump = track
             .live_segments()
             .find(|s| s.hazards.iter().any(|h| h.kind == HazardKind::FullGap))
-            .expect("seed 18 has a jump");
+            .expect("the run has a jump");
         let hz = jump
             .hazards
             .iter()
@@ -2563,25 +2306,6 @@ mod tests {
         let (_, up2) = level_basis(f2.tangent);
         assert!(field.density(f2.pos + up2 * (floor - 0.6)) > 0.0);
         assert!(field.density(f2.pos + up2 * (floor + 0.3)) < 0.0);
-        // A dead end: the axis is air 3 m past the last rail and rock 12 m past it.
-        let (seed, track) = (1..40u64)
-            .map(|seed| (seed, seed_track(seed, 900.0)))
-            .find(|(_, track)| {
-                track.segments().any(|s| {
-                    s.ends_dead() && s.hazards.iter().any(|h| h.kind == HazardKind::DeadEnd)
-                })
-            })
-            .expect("some seed has a Trap dead end within 900 m");
-        let field = DensityField::new(&track, seed, DensityParams::default());
-        let end = track
-            .segments()
-            .find(|s| s.ends_dead() && s.hazards.iter().any(|h| h.kind == HazardKind::DeadEnd))
-            .unwrap();
-        let f = end.eval(end.s_end());
-        let (_, up) = level_basis(f.tangent);
-        let axis = f.pos + up * 0.8;
-        assert!(field.density(axis + f.tangent * 3.0) < 0.0);
-        assert!(field.density(axis + f.tangent * 12.0) > 0.0);
         // Behind the start of the run: air 5 m back, rock 20 m back.
         let first = track.segments().next().unwrap();
         let f0 = &first.samples[0].frame;
@@ -2593,7 +2317,7 @@ mod tests {
     /// `wall_hit` finds the rock from the axis within the tunnel radius plus the roughness.
     #[test]
     fn wall_hit_lands_on_the_surface() {
-        let track = seed_track(1, 400.0);
+        let track = varied::run().1;
         let params = DensityParams {
             mesh_style: MeshStyle::Smooth,
             dither: 0.0,
@@ -2621,56 +2345,36 @@ mod tests {
 #[cfg(test)]
 mod space_carve_tests {
     use super::*;
-    use crate::space::{SpaceKind, SpaceLayout, SpaceParams};
-    use crate::track::{PlanParams, Planner, Track};
+    use crate::track::varied;
 
-    fn plan(seed: u64, dist: f64) -> Track {
-        let mut track = Track::new();
-        let mut planner = Planner::new(seed, PlanParams::default());
-        planner.plan_to(&mut track, 200.0);
-        planner.extend_to(&mut track, dist);
-        track
+    /// The yard's lap with its hollows and its timbered stretch.
+    fn yard() -> (Track, SpaceLayout) {
+        let (_, track, space) = varied::all().swap_remove(0);
+        (track, space)
     }
 
-    /// The track at `s` on the way whose piece begins last: past open switches several ways lie
-    /// at one `s`, and the default one may be a helix, which has no hall and no swell.
-    fn last_piece_at(track: &Track, s: f64) -> Option<Frame> {
-        track.segment_at(s).map(|seg| seg.eval(s))
+    /// The yard's hollows whose stations put no rock back into them.
+    fn plain_hollows(layout: &SpaceLayout) -> Vec<crate::space::Span> {
+        let mut all = layout.open_spans(0.0, varied::yard_end());
+        all.retain(|sp| crate::yard::station_of(sp.index).work == crate::yard::Work::None);
+        all
     }
 
-    fn first_span(seed: u64, kind: SpaceKind, dist: f64) -> Option<crate::space::Span> {
-        SpaceLayout::new(seed, SpaceParams::default())
-            .open_spans(0.0, dist)
-            .into_iter()
-            .find(|sp| sp.kind == kind)
-    }
-
-    /// R10 item 17 (user, 2026-12-17: "so many rocks in the track in this cavern", a sky cut
-    /// of seed 13466426571386268339): through the first sky cut and cavern of that seed, every
-    /// point within 2.9 m beside the rails, from 2.9 m over them down to 0.45 m under (a sky
-    /// cut) or 1.4 m under (a hall), is air, the mouths included.
+    /// R10 item 17 (user, 2026-12-17: "so many rocks in the track in this cavern"): through
+    /// every hollow of the yard with none of its rock put back, each point within 2.9 m beside the rails, from 2.9 m over them
+    /// down to 1.4 m under, is air, the mouths included.
     #[test]
     fn open_spans_keep_rock_clear_of_the_track() {
-        let seed = 13466426571386268339;
-        let track = plan(seed, 2_100.0);
-        let field = DensityField::new_with_space(
-            &track,
-            seed,
-            DensityParams::default(),
-            SpaceParams::default(),
-        );
-        let layout = SpaceLayout::new(seed, SpaceParams::default());
-        let spans = layout.open_spans(0.0, 2_000.0);
-        assert!(spans.iter().any(|sp| sp.kind == SpaceKind::Sky));
-        assert!(spans.iter().any(|sp| sp.kind == SpaceKind::Cavern));
+        let (track, layout) = yard();
+        let field =
+            DensityField::new_with_space(&track, 1, DensityParams::default(), layout.params);
         let mut probed = 0;
-        for sp in &spans {
-            let mut s = sp.s0 - 10.0;
-            while s < sp.s1 + 10.0 {
-                let sec = layout.section_at(s);
+        for sp in &plain_hollows(&layout) {
+            let mut s = sp.s0 + 0.5;
+            while s < sp.s1 {
                 let f = track.eval(s).unwrap();
                 let (r, u) = level_basis(f.tangent);
-                let (hw, below, above) = hall_zone(sec.t, sp.kind == SpaceKind::Sky);
+                let (hw, below, above) = hall_zone(layout.section_at(s).t);
                 for xi in -6i32..=6 {
                     for yi in -6i32..=6 {
                         let (x, y) = (xi as f64 / 6.0 * (hw - 0.1), yi as f64 / 6.0);
@@ -2683,87 +2387,71 @@ mod space_carve_tests {
                         probed += 1;
                         assert!(
                             field.density(p) < 0.0,
-                            "{:?} at s = {s:.0}: rock at ({x:.2}, {y:.2})",
-                            sp.kind
+                            "s = {s:.0}: rock at ({x:.2}, {y:.2})"
                         );
                     }
                 }
                 s += 1.0;
             }
         }
-        assert!(probed > 30_000, "{probed}");
+        assert!(probed > 20_000, "{probed}");
     }
 
     /// R10 review: the hall's clear zone (item 17) is centred on the rails, not on the hall's
-    /// wandering centre line: along every hall of a few seeds, wherever the hall is at full
-    /// section, the zone's corners beside, under and over the rails are air, also with the slow
-    /// roughness turned up until it would reach them.
+    /// centre line: along every hall of the yard at full section, the zone's corners beside,
+    /// under and over the rails are air, also with the slow roughness turned up until it would
+    /// reach them.
     #[test]
-    fn the_hall_clear_zone_follows_the_rails_where_the_hall_wanders() {
-        let mut wandering = 0;
-        for seed in [1u64, 4, 7, 13466426571386268339] {
-            let track = plan(seed, 3_000.0);
-            let field = DensityField::new_with_space(
-                &track,
-                seed,
-                DensityParams {
-                    cavern_noise: 8.0,
-                    ..DensityParams::default()
-                },
-                SpaceParams::default(),
-            );
-            for hall in &field.carve.halls.halls {
-                for sl in hall.slices.iter().filter(|sl| sl.t >= 0.999) {
-                    if sl.x_off.abs() > 3.0 {
-                        wandering += 1;
-                    }
-                    for (x, y) in [
-                        (-2.9, -1.4),
-                        (2.9, -1.4),
-                        (-2.9, 2.9),
-                        (2.9, 2.9),
-                        (0.0, -1.4),
-                        (-2.9, 0.5),
-                        (2.9, 0.5),
-                    ] {
-                        let p = sl.pos + sl.right * x + sl.up * y;
-                        assert!(
-                            field.local_at(p).is_some_and(|l| l.bed_zone),
-                            "seed {seed} s {:.0}: ({x}, {y}) from the rails is outside the clear zone, the hall {:.1} m off centre",
-                            sl.s,
-                            sl.x_off
-                        );
-                        let d = field.density(p);
-                        assert!(
-                            d < 0.0,
-                            "seed {seed} s {:.0}: rock ({d:.2}) at ({x}, {y}) from the rails, the hall {:.1} m off centre",
-                            sl.s,
-                            sl.x_off
-                        );
-                    }
+    fn the_hall_clear_zone_follows_the_rails_where_the_hall_lies_to_one_side() {
+        let (track, layout) = yard();
+        let params = DensityParams {
+            cavern_noise: 8.0,
+            ..DensityParams::default()
+        };
+        let field = DensityField::new_with_space(&track, 1, params, layout.params);
+        let mut aside = 0;
+        let plain = plain_hollows(&layout);
+        for hall in (field.carve.halls.halls.iter()).filter(|h| plain.contains(&h.span)) {
+            for sl in hall.slices.iter().filter(|sl| sl.t >= 0.999) {
+                aside += u32::from(sl.x_off.abs() > 3.0);
+                for (x, y) in [
+                    (-2.9, -1.4),
+                    (2.9, -1.4),
+                    (-2.9, 2.9),
+                    (2.9, 2.9),
+                    (0.0, -1.4),
+                    (-2.9, 0.5),
+                    (2.9, 0.5),
+                ] {
+                    let p = sl.pos + sl.right * x + sl.up * y;
+                    let at = format!("s {:.0}, ({x}, {y}), hall {:.1} m off", sl.s, sl.x_off);
+                    assert!(field.local_at(p).is_some_and(|l| l.bed_zone), "{at}");
+                    assert!(field.density(p) < 0.0, "rock: {at}");
                 }
             }
         }
-        assert!(
-            wandering > 50,
-            "{wandering} slices of halls well off centre"
-        );
+        assert!(aside > 50, "{aside} slices of halls well off centre");
     }
 
-    /// R10: in the middle of a cavern the hall is air far beside, below and above the rails
-    /// and rock beyond its walls; the tunnel 60 m before it is still a tunnel. The chunk
-    /// list covers the hall.
+    /// R10: in the middle of a cavern the hall is air far beside, below and above the rails and
+    /// rock beyond its walls; the tunnel well before it is still a tunnel. The chunk list covers
+    /// the hall, and the block classifier calls no block of its surface solid.
     #[test]
     fn a_cavern_is_carved_as_a_hall_on_the_track() {
-        let seed = 5;
-        let sp = first_span(seed, SpaceKind::Cavern, 3000.0).expect("a cavern within 3 km");
-        let track = plan(seed, sp.s1 + 300.0);
-        let layout = SpaceLayout::new(seed, SpaceParams::default());
-        let field = DensityField::new(&track, seed, DensityParams::default());
+        let (track, layout) = yard();
+        let field =
+            DensityField::new_with_space(&track, 1, DensityParams::default(), layout.params);
+        // The widest hollow with nothing of its own rock put back.
+        let sp = (plain_hollows(&layout).into_iter())
+            .max_by(|a, b| {
+                let wide = |sp: &crate::space::Span| layout.section_at((sp.s0 + sp.s1) * 0.5);
+                wide(a).half_width.total_cmp(&wide(b).half_width)
+            })
+            .expect("a plain hollow in the yard");
         let mid = (sp.s0 + sp.s1) * 0.5;
         let sec = layout.section_at(mid);
         assert_eq!(sec.t, 1.0);
-        let f = last_piece_at(&track, mid).expect("the track reaches the cavern");
+        let f = track.eval(mid).unwrap();
         let (right, up) = level_basis(f.tangent);
         let c = f.pos + right * sec.x_off;
         let noise = DensityParams::default().cavern_noise + 1.0;
@@ -2772,52 +2460,23 @@ mod space_carve_tests {
         assert!(field.density(c - right * (sec.half_width - noise)) < 0.0);
         assert!(field.density(c + right * (sec.half_width + noise + 2.0)) > 0.0);
         // Below the rails down to the floor, rock under it.
-        assert!(field.density(c - up * (sec.depth - 1.5)) < 0.0);
+        assert!(field.density(c - up * (sec.depth - noise)) < 0.0);
         assert!(field.density(c - up * (sec.depth + noise + 2.0)) > 0.0);
         // Up to the crown, rock above it.
         assert!(field.density(c + up * (sec.height - noise - 1.0)) < 0.0);
         assert!(field.density(c + up * (sec.height + noise + 2.0)) > 0.0);
-        // R10 item 17: the clear zone around the track in the hall, roughness or not: air 2.9 m
-        // either side from 1.4 m under the rails to 2.9 m over them, along the middle of the hall.
-        let mut s = sp.s0 + 25.0;
-        while s < sp.s1 - 25.0 {
-            let f = last_piece_at(&track, s).unwrap();
-            let (r, u) = level_basis(f.tangent);
-            for (x, y) in [
-                (-2.9, -1.4),
-                (2.9, -1.4),
-                (-2.9, 2.9),
-                (2.9, 2.9),
-                (0.0, -1.4),
-                (1.5, 0.5),
-            ] {
-                assert!(
-                    field.density(f.pos + r * x + u * y) < 0.0,
-                    "rock in the hall's clear zone at s = {s:.0} ({x}, {y})"
-                );
-            }
-            s += 2.0;
-        }
         // The tunnel before the mouth is unchanged: rock 5 m beside the rails.
-        let f2 = track.eval(sp.s0 - 60.0).unwrap();
+        let f2 = track.eval(sp.s0 - 12.0).unwrap();
         let (right2, _) = level_basis(f2.tangent);
         assert!(field.density(f2.pos + right2 * 5.0) > 0.0);
         assert!(field.density(f2.pos + right2 * 2.0) < 0.0);
         // The chunk list covers the hall's far wall.
-        let far = c + right * sec.half_width;
-        let g = field.to_grid(far);
         let cell = field.params.cell_size;
-        let coord = ChunkCoord(
-            (g.x / (cell * crate::mesh::CHUNK_CELLS as f64)).floor() as i32,
-            (g.y / (cell * crate::mesh::CHUNK_CELLS as f64)).floor() as i32,
-            (g.z / (cell * crate::mesh::CHUNK_CELLS as f64)).floor() as i32,
-        );
-        let chunks = field.chunks(&leaf_ends(&track));
+        let coord = ChunkCoord::of_point(field.to_grid(c + right * sec.half_width), cell);
         assert!(
-            chunks.contains(&coord),
+            field.chunks(&leaf_ends(&track)).contains(&coord),
             "the hall's far wall chunk is not listed"
         );
-        // The block classifier never calls a block solid that holds the hall's surface.
         let half = 8.0 * cell * 0.5 * 3f64.sqrt();
         for k in 0..6 {
             let x = sec.half_width + 2.0 * k as f64 - 5.0;
@@ -2837,35 +2496,24 @@ mod space_carve_tests {
     /// tunnel's crown over the posts (3.44 m) would have cut it.
     #[test]
     fn a_timbered_stretch_is_carved_bigger() {
-        let seed = 7;
         let params = DensityParams::default();
-        let sky = SpaceParams::default();
-        let layout = SpaceLayout::new(seed, sky);
-        let mut s = 300.0;
-        let st = loop {
-            assert!(s < 6000.0, "no timbered stretch");
-            match layout.timbered_at(s) {
-                Some(st) if st.s1 - st.s0 > 100.0 && layout.open_spans(st.s0, st.s1).is_empty() => {
-                    break st
-                }
-                Some(st) => s = st.s1 + 1.0,
-                None => s += 10.0,
-            }
-        };
-        let track = plan(seed, st.s1 + 100.0);
-        let field = DensityField::new_with_space(&track, seed, params, sky);
-        let swell = sky.timber_radius - params.tunnel_radius;
+        let (track, layout) = yard();
+        let st = (0..3000)
+            .find_map(|s| layout.timbered_at(s as f64))
+            .expect("the yard's sets");
+        let field = DensityField::new_with_space(&track, 1, params, layout.params);
+        let swell = layout.params.timber_radius - params.tunnel_radius;
         assert!(swell > 0.4);
         let mut probed = 0;
-        let mut s = st.s0 + 20.0;
-        while s < st.s1 - 20.0 {
-            if let Some(f) = last_piece_at(&track, s) {
+        let mut s = st.s0 + 5.0;
+        while s < st.s1 - 5.0 {
+            if let Some(f) = track.eval(s) {
                 let (right, up) = level_basis(f.tangent);
                 for side in [-1.0, 1.0] {
                     let p = f.pos + up * 3.6 + right * (1.9 * side);
                     assert!(
                         field.density_smooth(p) < 0.0,
-                        "seed {seed}: rock at the cap, s = {s:.0}, side {side}"
+                        "rock at the cap, s = {s:.0}, side {side}"
                     );
                 }
                 // The crown is the swollen one: air at the plain crown plus most of the swell.
@@ -2876,25 +2524,21 @@ mod space_carve_tests {
                 );
                 probed += 1;
             }
-            s += 25.0;
+            s += 5.0;
         }
         assert!(probed >= 3, "{probed} probes");
         // Well outside the stretch and its ramp the crown is the plain one.
-        let s_out = st.s0 - sky.timber_ramp - 30.0;
-        if layout.timber_blend(s_out) == 0.0 && layout.open_at(s_out).is_none() {
-            let f = track.eval(s_out).unwrap();
-            let (_, up) = level_basis(f.tangent);
-            let over = f.pos
-                + up * (params.axis_height
-                    + params.tunnel_radius
-                    + swell
-                    + params.wall_noise
-                    + 0.3);
-            assert!(
-                field.density_smooth(over) > 0.0,
-                "the plain tunnel is swollen at {s_out:.0}"
-            );
-        }
+        let s_out = st.s0 - layout.params.timber_ramp - 5.0;
+        assert_eq!(layout.timber_blend(s_out), 0.0);
+        assert!(layout.open_at(s_out).is_none());
+        let f = track.eval(s_out).unwrap();
+        let (_, up) = level_basis(f.tangent);
+        let crown = params.axis_height + params.tunnel_radius + swell;
+        let over = f.pos + up * (crown + params.wall_noise + 0.3);
+        assert!(
+            field.density_smooth(over) > 0.0,
+            "the plain tunnel is swollen at {s_out:.0}"
+        );
     }
 
     /// The melt between a hall and a tunnel beside it: never above the plain minimum, equal
@@ -2919,85 +2563,5 @@ mod space_carve_tests {
             }
             a += 0.37;
         }
-    }
-
-    /// R10: a sky cut is open to the sky above the rails, the canyon flares out with height,
-    /// and the walls stand where the flare says. The listed chunks stop at the wall height.
-    #[test]
-    fn a_sky_cut_has_no_ceiling() {
-        let seed = 2;
-        let sp = first_span(seed, SpaceKind::Sky, 5000.0).expect("a sky cut within 5 km");
-        let track = plan(seed, sp.s1 + 300.0);
-        let params = DensityParams::default();
-        let field = DensityField::new(&track, seed, params);
-        let sky = SpaceParams::default();
-        let mid = (sp.s0 + sp.s1) * 0.5;
-        let f = last_piece_at(&track, mid).expect("the track reaches the sky cut");
-        let (right, up) = level_basis(f.tangent);
-        let noise = params.cavern_noise + 1.0;
-        for h in [5.0, 15.0, 30.0, 44.0] {
-            assert!(
-                field.density(f.pos + up * h) < 0.0,
-                "rock {h} m over the rails"
-            );
-            let w = sky.sky_half_width + sky.sky_flare * h;
-            assert!(field.density(f.pos + up * h + right * (w - noise - 1.0)) < 0.0);
-            assert!(field.density(f.pos + up * h + right * (w + noise + 2.0)) > 0.0);
-        }
-        // The floor is the tunnel's.
-        assert!(field.density(f.pos - up * (-(params.floor) + 0.6)) > 0.0);
-        // Nothing is listed far above the wall height.
-        let cell = params.cell_size;
-        let size = cell * crate::mesh::CHUNK_CELLS as f64;
-        let g = field.to_grid(f.pos + up * (sky.sky_wall_height + 3.0 * size));
-        let coord = ChunkCoord(
-            (g.x / size).floor() as i32,
-            (g.y / size).floor() as i32,
-            (g.z / size).floor() as i32,
-        );
-        assert!(!field.chunks(&leaf_ends(&track)).contains(&coord));
-    }
-
-    /// R10 fix (user, 2026-12-17): the cut is a canyon in a plateau at the wall height, so
-    /// the walls end in a rim inside the listed chunks, not in the open edge of the last one.
-    #[test]
-    fn a_sky_cut_has_a_rim() {
-        let seed = 2;
-        let sp = first_span(seed, SpaceKind::Sky, 5000.0).expect("a sky cut within 5 km");
-        let track = plan(seed, sp.s1 + 300.0);
-        let params = DensityParams::default();
-        let field = DensityField::new(&track, seed, params);
-        let sky = SpaceParams::default();
-        let top = sky.sky_wall_height;
-        let slack = params.cavern_noise + params.wall_noise + params.dither + 0.5;
-        for s in [(sp.s0 + sp.s1) * 0.5, sp.s0 + 20.0, sp.s1 - 20.0] {
-            let f = track.eval(s).expect("the track reaches the sky cut");
-            let (right, up) = level_basis(f.tangent);
-            // Air above the plateau: over the canyon, over the rim, far out over the rock.
-            for x in [0.0, 10.0, 30.0, 50.0] {
-                assert!(
-                    field.density(f.pos + up * (top + slack) + right * x) < 0.0,
-                    "rock {x} m out over the plateau at s = {s:.0}"
-                );
-                assert!(field.density(f.pos + up * (top + 30.0) + right * x) < 0.0);
-            }
-            // Rock in the wall under the rim, outside the canyon.
-            let w = sky.sky_half_width + sky.sky_flare * (top - slack);
-            assert!(
-                field.density(f.pos + up * (top - slack) + right * (w + slack + 2.0)) > 0.0,
-                "air in the wall under the rim at s = {s:.0}"
-            );
-        }
-        // The plateau surface lies in a listed chunk.
-        let f = track.eval((sp.s0 + sp.s1) * 0.5).unwrap();
-        let (_, up) = level_basis(f.tangent);
-        let size = params.cell_size * crate::mesh::CHUNK_CELLS as f64;
-        let g = field.to_grid(f.pos + up * (top + params.cavern_noise));
-        let coord = ChunkCoord(
-            (g.x / size).floor() as i32,
-            (g.y / size).floor() as i32,
-            (g.z / size).floor() as i32,
-        );
-        assert!(field.chunks(&leaf_ends(&track)).contains(&coord));
     }
 }

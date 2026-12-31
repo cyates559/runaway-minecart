@@ -26,15 +26,12 @@ While playing, the user presses **F8 or the pad's Back button** to flag a moment
 
 **A new batch of notes goes to a fresh pane.** A pane whose context has been summarized does not take the next session's notes: it writes its state to its round file and STATUS, tells the user, and on their word a fresh pane grills and builds the batch. (The wrong numbers of one retro clustered in a pane that built notes for a day across many summaries.) The pane that built a fix may still take the notes that test that fix, while its context is whole.
 
-## Tracing a note is one command
+## Tracing a note
 
-`.\scripts\replay.ps1 notes\playtest\<session> <note number>` replays the tester's route headlessly (the seed from `notes.md`, the switch choices from `game.log`) and prints the standard probe of the spot: a scan of the 100 m behind and 60 m ahead, the piece, the hall placement, the ground under the rails, a cross-section of the rock, which track's carve opened the air, rock hanging in the air.
-
-- `--derail` takes a `Derail N` entry, `--at <s>` another arc length, `--pictures <dir>` adds eight views of the rock (about 7 minutes).
-- It replays **on the commit the session was played on** (named in `game.log`'s first line; `-Commit <hash>` for sessions before 2026-12-19), because today's planner plans another track. Its route check says whether the commit is right.
-- The library is `minecart_gen::replay` (Bevy-free: `Replay`, `probe`, `scan`, `views`, `png`, `write_png`). Never copy switch choices by hand or write a scratch test for this.
+- A note of the endless mine names the place, the line and the metre along it, with the seed (`- in the mine: ...`): dig that place in a test, or ride the seed there.
+- The one-command replay (`scripts/replay.ps1`) was for the old mine and went with it (`purge`, 2026-12-30). For a session of v0.5.0 or older, check out the commit its `game.log` names in a worktree of its own: the script is there.
 - The in-game **Seed** row on the pause menu and score card lets the user replay a seed a note names.
 
 ## Map pictures
 
-`cargo run --release -p minecart_gen --example map -- ...` draws a seed's track from above and from the side, and with `--yard` the test yard's cuts and views (`notes/rounds/W.md`). **Each picture has a small copy beside it, `<name>-small.png`** (longer edge at most 800 px); the tool prints its path after "read". Read that one.
+`cargo run --release -p minecart_gen --example map -- ...` draws the test yard's track from above and from the side, its cuts and its views (`notes/rounds/W.md`). **Each picture has a small copy beside it, `<name>-small.png`** (longer edge at most 800 px); the tool prints its path after "read". Read that one.

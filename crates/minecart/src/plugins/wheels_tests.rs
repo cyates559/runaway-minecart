@@ -255,7 +255,7 @@ const IN_IT: &str = "MINECART_WHEELS_LAP";
 
 fn over_a_lap(lap: &str) {
     if let Ok(name) = std::env::var(IN_IT) {
-        return ride(&Lap::of(&name, 0.0));
+        return ride(&Lap::of(&name));
     }
     let run = std::process::Command::new(std::env::current_exe().unwrap())
         .args([

@@ -565,7 +565,7 @@ fn interpolate_cart(
     let mut body = body.into_inner();
     // In flight (and after a crash landing) the body is the free point mass, rolled about its
     // own origin; on the rails it rolls about the pivot rail.
-    let mut tipped = phi;
+    let tipped = phi;
     let in_air = sim.cur.air.is_some() && matches!(sim.cur.mode, Mode::Airborne | Mode::Derailed);
     if let (true, Some(cur_air)) = (in_air, sim.cur.air) {
         let (pos, rot) = match sim.prev.air {
@@ -582,18 +582,8 @@ fn interpolate_cart(
     } else {
         // The pivot rail point stays fixed while the body rotates about it.
         let pivot_x = sim.cur.pivot.x(sim.params.b).unwrap_or(0.0);
-        // On a Trap's sagging, kinked rails the cart rides the drawn rails: the planned
-        // centreline is where the sim lives, the drawn offset is purely visual.
-        let (dx, dy, droll) = track.track.segment_at(s).map_or((0.0, 0.0, 0.0), |seg| {
-            super::hazard_dress::rail_ride_offset(seg, s, sim.params.b)
-        });
-        let ride_frame = Frame {
-            pos: frame.pos + frame.right * dx + frame.up * dy,
-            ..frame
-        };
-        tipped += droll;
         let pose = drawn_on_rail(
-            &ride_frame,
+            &frame,
             tipped,
             sim.cur.phi_dot,
             pivot_x,

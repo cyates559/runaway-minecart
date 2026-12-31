@@ -33,7 +33,7 @@ use minecart_gen::mine::joined::{Joined, Lines, MINES};
 use minecart_gen::mine::net::Chosen;
 use minecart_gen::mine::rock::{chunk_of, Digging, Key, Seen, Sights, Thing};
 use minecart_gen::mine::{End, Id, Ride, Settings, Standing, Stands, NAMED};
-use minecart_gen::space::{SpaceLayout, SpaceParams};
+use minecart_gen::space::SpaceLayout;
 use minecart_gen::timber::{Beam, TIE_UNDERSIDE, TIMBER};
 use minecart_gen::track::{
     Hazard, HazardKind, Node, NodeId, NodeKind, Piece, Sample, Segment, SegmentId, SegmentInfo,
@@ -719,11 +719,7 @@ fn beside(rock: &Joined, line: usize, a: f64, b: f64) -> (Vec<Segment>, bool) {
 
 /// The game's plain tunnel, for the parts of its drawing that ask about halls.
 fn plain() -> SpaceLayout {
-    let params = SpaceParams {
-        enabled: false,
-        ..Default::default()
-    };
-    SpaceLayout::new(1, params)
+    SpaceLayout::default()
 }
 
 fn stretch(rock: &Joined, own: &OnLine, line: usize, a: f64, b: f64) -> Stretch {

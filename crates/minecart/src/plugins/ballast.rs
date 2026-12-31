@@ -1330,18 +1330,11 @@ mod tests {
     use super::*;
     use minecart_gen::density::{segment_timbered, timber_carry};
     use minecart_gen::space::SpaceLayout;
-    use minecart_gen::space::SpaceParams;
     use minecart_gen::track::{varied, Piece, PlanParams, Planner, Track};
 
     /// A layout with no open spans.
     fn no_space() -> SpaceLayout {
-        SpaceLayout::new(
-            1,
-            SpaceParams {
-                enabled: false,
-                ..SpaceParams::default()
-            },
-        )
+        SpaceLayout::default()
     }
 
     const NO_JOINTS: BedJoints = BedJoints::NONE;

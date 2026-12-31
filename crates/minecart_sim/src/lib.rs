@@ -443,10 +443,6 @@ impl CartState {
         }
     }
 
-    pub fn on_two_wheels(&self) -> bool {
-        self.pivot != Pivot::Both
-    }
-
     pub fn airborne(&self) -> bool {
         self.mode == Mode::Airborne
     }

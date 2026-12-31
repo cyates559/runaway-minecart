@@ -1,6 +1,6 @@
 # `purge`: the clean-up after the release
 
-**Where it stands (2026-12-30):** the abandoned track experiments and the old mine are out, and the wait before a ride is about a sixth shorter. Next: what nobody calls, and the start measured in the game itself. Pane: Opus 5.6, high effort.
+**Where it stands (2026-12-30):** done. The abandoned track experiments, the old mine and what nobody called are out, about 31,000 lines; the wait before a ride is about a third shorter in the game itself. What needs the user's say is under "Left for the user". Pane: Opus 5.6, high effort.
 
 ## What went
 
@@ -9,10 +9,22 @@
 - **The old mine** (`--old-mine`, `--no-terrain`): the planner that chose pieces by chance, its safe, rich, fast and trap branches, its dead ends with rockfalls, sky cuts and seeded halls; about 7,000 lines. With it went the examples `plan`, `terrain` and `replay` and `scripts/replay.ps1`, which replayed a note of the old mine (the script is in git at `9cf27e6a`). The test yard and its laps stay as they were: track and rock of all fifteen laps are the same number for number.
 - **Tests that only the old mine had:** the ones over its seeded tracks, `realism_a_short_dead_end_has_its_own_tunnel`, `realism_no_rock_hangs_in_the_sky_over_a_canyon`, `realism_no_blade_hangs_between_a_hall_and_the_tunnel_beside_it`, `no_rock_stands_in_the_ties_of_a_mine`, `no_timber_fault_in_a_mine`, `dead_ends_derail_and_gaps_kill_a_four_wheel_cart`, the golden files `planner_seeds` and `seed_1_bot`.
 - **Tests that ride something else now:** a fixed run of every kind of piece (`track/varied.rs`), the yard, or the obstacles' lap (`tests/shared_halls.rs`, the bot in `minecart_sim`, the golden file `obstacles_bot`). Limits that changed with it: counts fit the smaller tracks; `hall_lamps_stand_on_the_bents` looks only at halls with their own trestle; a wall lamp may miss the wall in under 1 of 100; the cavern camera test takes only hollows over 40 m; the checks for clear rock in halls leave out hollows where the yard puts rock back on purpose.
+- **Functions nothing called** in `choose`, `density`, `space`, `rng`, `piece` and the cart's step.
 
 Two things differ, neither in a ride: the developer's readouts (F3, notes) no longer name a branch's kind or its speed window, and the test driver (`--bot`) no longer tips over when it chooses a way right after a dodge (found by its new test).
 
 ## What got faster
+
+**In the game itself:** from the start of the program's digging to "ready", release builds, hidden, nothing else running, two turns each, one after the other.
+
+| mine | before | after |
+|---|---|---|
+| 7 | 30.5 and 30.7 s | 21.6 and 22.3 s |
+| 39 | 17.8 and 18.5 s | 11.6 and 11.4 s |
+
+"Before" is the build of `7739170e`, whose generator is v0.6.0's line for line (the app around it differs a little; both were started with `--endless`). It is this PC and two mines; another PC has other seconds.
+
+**The digging alone**, as first measured:
 
 The wait before a ride: digging the places round the beginning, on ten threads, nothing else running, two turns each. The rock drawn is the same number for number (`mark`).
 
@@ -22,7 +34,14 @@ The wait before a ride: digging the places round the beginning, on ten threads, 
 | 39 | 7.5 s | 6.1 to 6.3 s | 52 s | 37 s |
 | 1424597614309102006 | 3.9 s | 3.2 s | 15 s | 11 s |
 
-Measured with `cargo run --release -p minecart_gen --example first_wait -- <seed> ..` (here on the dev build, both sides), not yet in the game itself. What did it: a face's colour remembers the corners its neighbours asked for, rounding no longer goes through the system's library, and the rounds of one digging share what stays the same between them.
+Measured with `cargo run --release -p minecart_gen --example first_wait -- <seed> ..` (here on the dev build, both sides). What did it: a face's colour remembers the corners its neighbours asked for, rounding no longer goes through the system's library, and the rounds of one digging share what stays the same between them.
+
+## Left for the user
+
+- **The runaway cart** stays, switched off in the endless mine: it is a setting on the F2 panel and may come back.
+- **The switches that dig by older rules, to compare** (`MINECART_ROCK_RULE=old`, `MINECART_LINES`, `MINECART_HOLD`): players never meet them. Two of the three sit in files `wall-and-floor` also changes, so taking them out is better done after its merge, if the older rules need not be looked at again.
+- **The demo loops of the first rounds** (`r1_demo`, `r2_demo`) are only ridden by tests; the second guards the feel approved in R2, so both stay.
+- **A shorter start still:** most of what is left goes into the shading of the rock's faces, its exact cuts, and asking every corner twice in the first round.
 
 ## Moved in the files `wall-and-floor` also changes
 

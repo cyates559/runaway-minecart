@@ -20,7 +20,7 @@ use glam::DVec3;
 
 use crate::around::EYE;
 use crate::supports::{ground, kerb_point, wall_side, Built, Kind, Rock, Run, FRAME_SPACING};
-use crate::timber::{Beam, POST_X};
+use crate::timber::POST_X;
 use crate::track::Frame;
 
 /// The reaches (user, 2026-12-20, from the pictures of the ladder of sizes; DECISIONS).
@@ -501,8 +501,7 @@ pub enum By {
 }
 
 /// A stretch of track and what holds it. A support or a span is the one [`Run`] over
-/// `s0..s1`, as it was built and found to stand when it was chosen ([`timber_of`] builds it
-/// again).
+/// `s0..s1`, as it was built and found to stand when it was chosen.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Held {
     pub s0: f64,
@@ -510,25 +509,6 @@ pub struct Held {
     pub by: By,
     /// Metres of timber in it.
     pub timber: f64,
-}
-
-/// The timber of one stretch [`along`] chose, built in the same rock.
-pub fn timber_of(rock: &dyn Rock, eval: &dyn Fn(f64) -> Frame, held: &Held, key: u64) -> Vec<Beam> {
-    match held.by {
-        By::Support(kind) | By::Span(kind) => {
-            Run {
-                kind,
-                s0: held.s0,
-                s1: held.s1,
-                eval,
-                rock,
-                key,
-            }
-            .all()
-            .beams
-        }
-        By::Ground | By::Nothing => Vec::new(),
-    }
 }
 
 /// A long open stretch is read in windows of about this length, each with the support that
@@ -1352,6 +1332,7 @@ pub fn open_part(
 mod tests {
     use super::*;
     use crate::density::{DensityField, DensityParams};
+    use crate::timber::Beam;
     use crate::track::{PlanParams, Planner, Track};
     use crate::yard::{self, Hold};
 

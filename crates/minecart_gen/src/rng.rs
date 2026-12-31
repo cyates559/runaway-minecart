@@ -91,25 +91,6 @@ impl Rng {
             -1.0
         }
     }
-
-    /// Index drawn with the given (non-negative) weights. Returns 0 if all weights are zero.
-    pub fn pick_weighted(&mut self, weights: &[f64]) -> usize {
-        let total: f64 = weights.iter().filter(|w| **w > 0.0).sum();
-        if total <= 0.0 {
-            return 0;
-        }
-        let mut x = self.unit() * total;
-        for (i, w) in weights.iter().enumerate() {
-            if *w <= 0.0 {
-                continue;
-            }
-            if x < *w {
-                return i;
-            }
-            x -= w;
-        }
-        weights.len() - 1
-    }
 }
 
 #[cfg(test)]
@@ -152,12 +133,5 @@ mod tests {
         for b in buckets {
             assert!((b as f64 - n as f64 / 10.0).abs() < n as f64 * 0.01);
         }
-        // Weighted picks respect the weights.
-        let mut counts = [0u32; 3];
-        for _ in 0..n {
-            counts[r.pick_weighted(&[1.0, 0.0, 3.0])] += 1;
-        }
-        assert_eq!(counts[1], 0);
-        assert!((counts[2] as f64 / counts[0] as f64 - 3.0).abs() < 0.3);
     }
 }

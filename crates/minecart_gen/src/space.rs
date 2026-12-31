@@ -51,12 +51,6 @@ pub struct Stretch {
     pub index: u64,
 }
 
-impl Stretch {
-    pub fn contains_s(&self, s: f64) -> bool {
-        s >= self.s0 && s < self.s1
-    }
-}
-
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct SpaceParams {
     /// The test yard's hollows and its timbered stretch (`crate::yard`, W1b). Off: plain tunnel

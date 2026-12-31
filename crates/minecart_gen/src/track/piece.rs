@@ -503,11 +503,6 @@ impl Piece {
             Piece::Roll { .. } => "Roll",
         }
     }
-
-    /// Is this piece the first piece of a switch branch?
-    pub fn is_fork(&self) -> bool {
-        matches!(self, Piece::Fork { .. })
-    }
 }
 
 /// Easing at each end of a crest's apex ramp, metres: short, so the apex is a real hump.

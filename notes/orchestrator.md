@@ -6,16 +6,15 @@ Rewritten at every break in the talk, two pages at most. How to work is in `.cla
 
 **Stay awake:** while any pane works, the watch runs under a Monitor (`python -u .claude/skills/orchestrator/watch.py`, 30 minutes, re-arm), also while the user is here. **After `/clear` it is gone: arm it.**
 
-## Where it stands (2026-12-30, 17:16)
+## Where it stands (2026-12-30, 17:27)
 
-**The user** is about to leave on vacation (day not said) with the MacBook, and will talk over VPN. They want a release soon.
+**The user is leaving and may not come back to this computer** (their words: DECISIONS, 17:16 on). Ask them nothing that a pane has to wait for.
 
-**At work** (the watch was armed until the `/clear`):
-- `track-rules-b` (w4:p3X, folder `minecart-track-rules`, branch `track-rules`): lands the track rules, their yes. Keep the folder: ride file, pictures, counts. When it is on main: tell them and close the pane.
-- `release-prep` (w4:p3Y, `rounds/release-prep.md`): the new mine as the game, time speed out of play into F2, Mac "Fullscreen" kept over a restart. Ends in `ride-release.cmd`; lands only on their yes, after `track-rules-b`.
-- `wall-and-floor-c` (w4:p3Q): PAUSED by their word. `sound` is theirs.
+**Approved:** the release once everything passes (`rounds/release-prep.md`, top), with the resolution line on features.txt; then `purge`, one Opus 5.6 high pane (`rounds/purge.md`), no further release.
 
-**Done today, on main:** tuning panel (no features line), TNT cart (line live), the fork of `wgpu` for the Mac's 60 (`cyates559/wgpu`; only 0BSD code in our repo), resolution slider + "Settings..." button (untried on a Mac).
+**At work:** `track-rules-b` landing (tell them nothing more; close it when on main, keep its folder); `release-prep` (w4:p3Y) finishes and releases after that landing. `ride-release.cmd` handed to the user at 17:27, not ridden by anyone; a longer hidden ride runs. `wall-and-floor-c` paused; `sound` theirs.
+
+**Next for me:** say when release-prep lands; check the release is up (three downloads, site); then start `purge`.
 
 ## The release
 

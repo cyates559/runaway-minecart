@@ -12,7 +12,7 @@ Rewritten at every break in the talk, two pages at most. How to work is in `.cla
 
 **The walk-through of everything open is done** (their word, 29 December). Folders left: `orchestrator`, `sound`, `speed` (their ride file), `tuning-panel`, `tnt-cart`, `wall-and-floor`, `pr-2` (waits for the new world). Branches of the five removed experiments are kept; ride notes and pictures in `X:\Games\minecart-kept`.
 
-**At work:** `track-rules`, `resolution` (`rounds/resolution.md`); watch armed. **The MacBook is CUT OFF (their word, 30 December): no pane reaches for it.** `mac-check` done 14:50 (main draws right on the MacBook, 60 in two mines, TNT there; `rounds/mac-check.md`; memory crept to 4.3 GB in five minutes, not looked into) and closed, folder kept;  Resting: `wall-and-floor-c` (paused).
+**Nothing is at work** (16:05; watch stopped). `track-rules` rests and waits for their ride; `wall-and-floor-c` paused. **The MacBook is CUT OFF.**
 
 **A release:** once the track rules are solid, with the NEW mine as the game (their yes, 30 December; `mine-8`). Before it: what the old mine has that the new one lacks (gaps, beams, spurs, crests, sky cuts, rolling backward), Apple processor and Linux, features.txt. After it: `purge`.
 
@@ -71,4 +71,4 @@ Asked: may the four panes finish while they sleep (nothing lands, no new jobs; a
 
 **Ready, the user told (15:00):** `track-rules`, `X:\Games\minecart-track-rules\ride-endless-rules.cmd` (1: mine 87; 2: mine 261). Committed f055d590, not pushed. All mines 1-3000 have a way in; unheld 1,238 to 296 m over 610 km (10-25 m left in about 1 place of 10; advice: no redo in play); about 1 place in 12 changes; digging a quarter longer, NOT measured on the MacBook (cut off). Lands on their yes; `wall-and-floor` will conflict in `rock.rs`, `bank.rs`, `apart.rs`.
 
-**Ready, the user told (15:44):** `X:\Games\minecart-resolution\ride-resolution.cmd` (branch `resolution`, bf851b2c, gate green, not landed; real fullscreen and Mac untried). Asked after the ride: may it land? a features.txt line?
+**Resolution: on main** (cf710cb3, their yes); untried on a Mac; pane closed, folder kept. Open: its features.txt line (asked).

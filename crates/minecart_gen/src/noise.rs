@@ -9,6 +9,7 @@ use std::cell::Cell;
 
 use glam::DVec3;
 
+use crate::maths::floor3;
 use crate::rng::mix64;
 
 /// A unit-ish gradient for a lattice point: one of 12 edge directions of a cube, picked by a hash
@@ -79,7 +80,7 @@ fn fade(t: f64) -> f64 {
 
 /// Gradient (Perlin) noise at `p`, in about `[-1, 1]`, lattice spacing 1.
 pub fn gradient_noise(seed: u64, p: DVec3) -> f64 {
-    let f = p.floor();
+    let f = floor3(p);
     let (i, j, k) = (f.x as i64, f.y as i64, f.z as i64);
     let d = p - f;
     let (u, v, w) = (fade(d.x), fade(d.y), fade(d.z));

@@ -43,7 +43,7 @@ use crate::density::{
     ENVELOPE_HALF_WIDTH, TIMBER_BANK_DEG, TIMBER_FLOOR_DROP, TIMBER_GRADE_DEG,
 };
 use crate::hands::by_parts;
-use crate::maths::{cos, sin, tan};
+use crate::maths::{cos, floor3, round3, sin, tan};
 use crate::mesh::{BlockClass, Field};
 use crate::noise::{fbm, gradient_noise};
 use crate::rng::mix64;
@@ -457,14 +457,15 @@ pub struct Rock {
     fine: Vec<f32>,
     n: [usize; 3],
     pills: Vec<Pill>,
-    /// Where they are: to go through many of them quickly.
-    spots: Vec<DVec3>,
-    bins: HashMap<[i32; 3], Vec<u32>>,
+    /// Where they are, the same in every round.
+    lie: Arc<Lie>,
     /// The drawn grid's corners once asked: 0 not yet, 1 rock, 2 air.
     known: Vec<AtomicU8>,
     /// The same once the rock is dug: `known` is let go then.
     kept: Kept,
     m: [usize; 3],
+    /// The drawn grid's first corner, in cells.
+    low: [i64; 3],
     /// Whether the hollows leave rock there ([`Rock::hollow_leaves`]), in the same numbers;
     /// empty once the rock is done.
     left: Vec<AtomicU8>,
@@ -485,13 +486,51 @@ pub struct Rock {
     pub passages: Vec<Vec<Passage>>,
     /// The pills of passages alone, as `bins`.
     in_passages: HashMap<[i32; 3], Vec<u32>>,
-    /// The pills within [`BY_TIMBER`] metres of a lump-sized bin: for a timber in their way.
-    by_timber: HashMap<[i32; 3], Vec<u32>>,
     /// How far the drawn grid's corners are from a passage's surface, lump by lump once asked;
     /// NaN away from them.
     far: Vec<OnceLock<Box<[f32]>>>,
     /// Today's rock, for its colours alone.
     paint: DensityField,
+}
+
+/// Where the pills of all lines are.
+#[derive(Default)]
+struct Lie {
+    /// To go through many of them quickly.
+    spots: Vec<DVec3>,
+    bins: HashMap<[i32; 3], Vec<u32>>,
+    /// Those within [`BY_TIMBER`] metres of a lump-sized bin: for a timber in their way.
+    by_timber: HashMap<[i32; 3], Vec<u32>>,
+}
+
+impl Lie {
+    fn of(pills: &[Pill]) -> Self {
+        fn put(
+            bins: &mut HashMap<[i32; 3], Vec<u32>>,
+            i: usize,
+            [x, y, z]: [std::ops::RangeInclusive<i32>; 3],
+        ) {
+            for x in x {
+                for y in y.clone() {
+                    for z in z.clone() {
+                        bins.entry([x, y, z]).or_default().push(i as u32);
+                    }
+                }
+            }
+        }
+        let to = |lo: [i32; 3], hi: [i32; 3]| [0, 1, 2].map(|a| lo[a]..=hi[a]);
+        let mut lie = Self::default();
+        for (i, p) in pills.iter().enumerate() {
+            lie.spots.push(p.pos);
+            let near = to(timber_bin(p.pos - BY_TIMBER), timber_bin(p.pos + BY_TIMBER));
+            put(&mut lie.by_timber, i, near);
+            let (side, down, up) = pass::reach(p.lift);
+            let lo = bin(p.pos - DVec3::new(side, down, side));
+            let hi = bin(p.pos + DVec3::new(side, up, side));
+            put(&mut lie.bins, i, to(lo, hi));
+        }
+        lie
+    }
 }
 
 /// What is joined to the edge of the box ([`Rock::settle`]): a lump that is all rock, or a corner.
@@ -502,6 +541,30 @@ enum Joined {
 }
 /// So many of them are one thread's share.
 const SHARE: usize = 256;
+
+/// Numbers for the columns of the drawn grid, any number of them for each.
+struct ByColumn<T> {
+    /// Where those of each column begin, and where the last ones end.
+    first: Vec<u32>,
+    all: Vec<T>,
+}
+
+impl<T: Copy + Default> ByColumn<T> {
+    fn of(columns: usize, put: &[(usize, T)]) -> Self {
+        let mut first = vec![0u32; columns + 1];
+        put.iter().for_each(|(c, _)| first[c + 1] += 1);
+        (0..columns).for_each(|c| first[c + 1] += first[c]);
+        let (mut next, mut all) = (first.clone(), vec![T::default(); put.len()]);
+        for (c, v) in put {
+            all[next[*c] as usize] = *v;
+            next[*c] += 1;
+        }
+        Self { first, all }
+    }
+    fn at(&self, c: usize) -> &[T] {
+        &self.all[self.first[c] as usize..self.first[c + 1] as usize]
+    }
+}
 
 /// One level of the drawn grid, a bit for every corner that is rock, row by row along x. There is
 /// a margin of rock at both ends of a row, and rows past the first and the last are all rock:
@@ -605,12 +668,12 @@ fn corners_of([nx, _, nz]: [usize; 3], lump: usize) -> impl Iterator<Item = usiz
 }
 
 fn timber_bin(p: DVec3) -> [i32; 3] {
-    let q = (p / LUMP).floor();
+    let q = floor3(p / LUMP);
     [q.x as i32, q.y as i32, q.z as i32]
 }
 
 fn bin(p: DVec3) -> [i32; 3] {
-    let q = (p / BIN).floor();
+    let q = floor3(p / BIN);
     [q.x as i32, q.y as i32, q.z as i32]
 }
 
@@ -628,10 +691,10 @@ impl Rock {
             ("samples", self.ways.iter().map(|w| of(&w.samples)).sum()),
             ("held", self.held.iter().map(|h| of(h)).sum()),
             ("fine", of(&self.fine)),
-            ("pills", of(&self.pills) + of(&self.spots)),
+            ("pills", of(&self.pills) + of(&self.lie.spots)),
             (
                 "bins",
-                bins(&self.bins) + bins(&self.in_passages) + bins(&self.by_timber),
+                bins(&self.lie.bins) + bins(&self.in_passages) + bins(&self.lie.by_timber),
             ),
             ("known", of(&self.known) + self.kept.weighs()),
             ("left", of(&self.left)),
@@ -758,16 +821,17 @@ impl Rock {
             }
         }
         let m = [dig::NX * ALONG, dig::NY * ALONG, dig::NX * ALONG];
-        let (left, [first, second]) = match before {
+        let (left, [first, second], lie) = match before {
             Some(b) => {
                 let left = Self::still_left((&b.fine, b.left), lumps.o, &fine, n, m);
-                (left, b.asked.map(Some))
+                (left, b.asked.map(Some), b.lie)
             }
             None => {
                 let left = (0..m[0] * m[1] * m[2]).map(|_| AtomicU8::new(0));
-                (left.collect(), [None, None])
+                (left.collect(), [None, None], Arc::default())
             }
         };
+        let low = (lumps.o / CELL).floor().as_i64vec3().to_array();
         let mut out = Self {
             seed,
             ways,
@@ -777,11 +841,11 @@ impl Rock {
             fine,
             n,
             pills: Vec::new(),
-            spots: Vec::new(),
-            bins: HashMap::new(),
+            lie,
             known: (0..m[0] * m[1] * m[2]).map(|_| AtomicU8::new(0)).collect(),
             kept: Kept::default(),
             m,
+            low,
             left,
             plain: Vec::new(),
             airy: Vec::new(),
@@ -792,13 +856,12 @@ impl Rock {
             rough: false,
             passages: Vec::new(),
             in_passages: HashMap::new(),
-            by_timber: HashMap::new(),
             far: Vec::new(),
             paint: DensityField::empty(seed, DensityParams::default()),
         };
         out.lay();
         // The thin rock goes first, or it would be found to be a passage's.
-        let (mut plain, first) = out.ask(first);
+        let (mut plain, first) = out.ask(first.as_ref());
         out.trim(&mut plain);
         out.settle(plain);
         by_parts(&mut out.known, m[0] * m[2], |_, part| {
@@ -807,12 +870,14 @@ impl Rock {
             }
         });
         out.find_passages(digging.rough);
-        let (plain, second) = out.ask(second);
+        // (In the first round it is what the passages have not changed.)
+        let (plain, second) = out.ask(second.as_ref().or(Some(&first)));
         out.settle(plain);
         out.take_curtains();
         out.find_holes();
         let before = Before {
             fine: out.fine.clone(),
+            lie: out.lie.clone(),
             left: std::mem::take(&mut out.left),
             asked: [first, second],
         };
@@ -842,7 +907,7 @@ impl Rock {
         }
         (0..most.len())
             .map(|i| match (most[i], least[i]) {
-                _ if self.bins.contains_key(&bin(l.mid(i))) => Plain::Mixed,
+                _ if self.lie.bins.contains_key(&bin(l.mid(i))) => Plain::Mixed,
                 (false, _) => Plain::Rock,
                 (_, true) => Plain::Air,
                 _ => Plain::Mixed,
@@ -894,18 +959,34 @@ impl Rock {
             let i = (y * nz + c / nx) * nx + c % nx;
             this.known[i].load(Ordering::Relaxed) == 1
         };
+        // (A lump at a time where it is all the same.)
+        let all_same = &*plain;
+        let is = |c: usize, y: usize, all: Plain| {
+            let l = dig::id(c % nx / ALONG, y / ALONG, c / nx / ALONG);
+            y.is_multiple_of(ALONG) && all_same[l] == all
+        };
         let rows = crate::camera::par_rows(nz, |z| {
             let mut out: Vec<(usize, usize, usize)> = Vec::new();
             for (c, beds) in beds.iter().enumerate().skip(z * nx).take(nx) {
                 let mut y = 0;
                 while y < ny {
+                    if is(c, y, Plain::Air) {
+                        y += ALONG;
+                        continue;
+                    }
                     if !rock(c, y) {
                         y += 1;
                         continue;
                     }
                     let a = y;
-                    while y < ny && rock(c, y) {
-                        y += 1;
+                    while y < ny {
+                        if is(c, y, Plain::Rock) {
+                            y += ALONG;
+                        } else if rock(c, y) {
+                            y += 1;
+                        } else {
+                            break;
+                        }
                     }
                     let bears = |f: &f32| *f > a as f32 && (*f - y as f32).abs() < 2.5;
                     if a > 0 && y < ny && y - a < most && !beds.iter().any(bears) {
@@ -1000,8 +1081,8 @@ impl Rock {
         let [nx, ny, nz] = self.m;
         let base = (self.lumps.o / CELL).floor();
         // Of every column: the beds in it, and from where to where a passage runs beside it.
-        let mut beds: HashMap<usize, Vec<f32>> = HashMap::new();
-        let mut beside: HashMap<usize, Vec<(f32, f32)>> = HashMap::new();
+        let mut beds: Vec<(usize, f32)> = Vec::new();
+        let mut beside: Vec<(usize, (f32, f32))> = Vec::new();
         // The corners right over the caps.
         let mut on_caps: HashSet<usize> = HashSet::new();
         for p in &self.pills {
@@ -1015,11 +1096,11 @@ impl Rock {
             };
             if p.bed {
                 let floor = (q.y + p.floor / CELL) as f32;
-                columns(BED.0 + 0.8).for_each(|c| beds.entry(c).or_default().push(floor));
+                beds.extend(columns(BED.0 + 0.8).map(|c| (c, floor)));
             }
             if matches!(p.roof, Roof::Flat { .. } | Roof::Round { .. }) {
                 let runs = (q.y as f32, (q.y + CURTAIN_BESIDE.1 / CELL) as f32);
-                columns(CURTAIN_BESIDE.0).for_each(|c| beside.entry(c).or_default().push(runs));
+                beside.extend(columns(CURTAIN_BESIDE.0).map(|c| (c, runs)));
             }
             if let Some(half) = p.on_a_set() {
                 for c in columns(half) {
@@ -1032,9 +1113,13 @@ impl Rock {
                 }
             }
         }
+        let beds = ByColumn::of(nx * nz, &beds);
+        let beside = ByColumn::of(nx * nz, &beside);
         let by_a_passage = |c: usize, y: usize| {
-            let runs = beside.get(&c).into_iter().flatten();
-            runs.into_iter().any(|r| (r.0..r.1).contains(&(y as f32)))
+            beside
+                .at(c)
+                .iter()
+                .any(|r| (r.0..r.1).contains(&(y as f32)))
         };
         let bears = |c: usize, y: usize| {
             let deep = if by_a_passage(c, y) {
@@ -1043,8 +1128,7 @@ impl Rock {
                 THICK
             };
             let on = -1.5..(deep / CELL) as f32;
-            let beds = beds.get(&c).into_iter().flatten();
-            beds.into_iter().any(|f| on.contains(&(f - y as f32)))
+            beds.at(c).iter().any(|f| on.contains(&(f - y as f32)))
         };
         let this = &*self;
         let rock = |i: usize| this.known[i].load(Ordering::Relaxed) == 1;
@@ -1054,12 +1138,19 @@ impl Rock {
             let up = (1..=(n - 1 - c).min(CURTAIN)).take_while(|k| rock(i + k * step));
             1 + down.count() + up.count()
         };
+        const { assert!(CURTAIN < ALONG) };
+        let lumps = &self.plain;
         // The thin corners of every column that hang over open air, from the lowest up.
         let hangs = crate::camera::par_rows(nz, |z| {
             let mut out: Vec<(usize, usize)> = Vec::new();
             for x in 0..nx {
                 let mut from = None;
                 for y in 1..ny {
+                    // (A lump that is all rock is thicker than that, and one of air has none.)
+                    if lumps[dig::id(x / ALONG, y / ALONG, z / ALONG)] != Plain::Mixed {
+                        from = None;
+                        continue;
+                    }
                     let i = (y * nz + z) * nx + x;
                     let here = rock(i)
                         && (from.is_some() || !rock(i - nx * nz))
@@ -1120,25 +1211,25 @@ impl Rock {
 
     /// Whether a spot's rock was taken away as too thin.
     fn gone(&self, p: DVec3) -> bool {
-        let k = (p / CELL).round().as_i64vec3() - (self.lumps.o / CELL).floor().as_i64vec3();
-        let [nx, ny, nz] = self.m.map(|m| m as i64);
-        let inside = k.x >= 0 && k.y >= 0 && k.z >= 0 && k.x < nx && k.y < ny && k.z < nz;
-        inside && self.known_at(k.to_array().map(|k| k as usize)).is() == GONE
+        let v = round3(p / CELL);
+        let k = [0, 1, 2].map(|a| v[a] - self.low[a]);
+        let inside = (0..3).all(|a| (0..self.m[a] as i64).contains(&k[a]));
+        inside && self.known_at(k.map(|k| k as usize)).is() == GONE
     }
 
     /// Asks every corner of the drawn grid; what is known already is forgotten, but for what
     /// was taken away. `before`: the same in the round before; where nothing about a corner has
     /// changed since, it is what it was.
-    fn ask(&mut self, before: Option<Answers>) -> (Vec<Plain>, Answers) {
-        let other: HashSet<[i32; 3]> = before.as_ref().map_or_else(HashSet::new, |b| {
+    fn ask(&mut self, before: Option<&Answers>) -> (Vec<Plain>, Answers) {
+        let other: HashSet<[i32; 3]> = before.map_or_else(HashSet::new, |b| {
             let one = |(a, b): (&Pill, &Pill)| a != b;
             let other: Vec<bool> = self.pills.iter().zip(&b.pills).map(one).collect();
-            let bins = self.bins.iter();
+            let bins = self.lie.bins.iter();
             bins.filter(|(_, l)| l.iter().any(|&i| other[i as usize]))
                 .map(|(k, _)| *k)
                 .collect()
         });
-        let was_known = before.map_or_else(Vec::new, |b| b.known);
+        let was_known: &[u8] = before.map_or(&[], |b| &b.known);
         let [nx, _, nz] = self.m;
         by_parts(&mut self.known, nx * nz, |_, part| {
             for k in part.iter_mut().map(|k| k.get_mut()) {
@@ -1156,7 +1247,7 @@ impl Rock {
                 all if all == Plain::Mixed || this.corners(l).any(gone) => {
                     let near = this.near_lump(l, &other);
                     if near.iter().all(|n| n.same) {
-                        if let Some(all) = this.lump_as_before(l, &was_known) {
+                        if let Some(all) = this.lump_as_before(l, was_known) {
                             return all;
                         }
                     }
@@ -1363,7 +1454,7 @@ impl Rock {
                         // Outside the box it is rock but for a line that sticks out of it.
                         // (Straight over and under it the layers' shift reads the box's own.)
                         let mid = DVec3::new(x as f64, y as f64, z as f64) + 0.5;
-                        let track = self.bins.contains_key(&bin(self.lumps.o + mid * LUMP));
+                        let track = self.lie.bins.contains_key(&bin(self.lumps.o + mid * LUMP));
                         let over = (y < 0 || y >= size[1]) && !self.sealed;
                         if !track && !over {
                             Plain::Rock
@@ -1451,29 +1542,9 @@ impl Rock {
             some.map(|&(n, i)| this.laid(n, i)).collect::<Vec<Pill>>()
         });
         self.pills = pills.into_iter().flatten().collect();
-        self.spots = self.pills.iter().map(|p| p.pos).collect();
-        for (i, p) in self.spots.iter().enumerate() {
-            let (lo, hi) = (timber_bin(*p - BY_TIMBER), timber_bin(*p + BY_TIMBER));
-            for x in lo[0]..=hi[0] {
-                for y in lo[1]..=hi[1] {
-                    for z in lo[2]..=hi[2] {
-                        let there = self.by_timber.entry([x, y, z]).or_default();
-                        there.push(i as u32);
-                    }
-                }
-            }
-        }
-        for (i, p) in self.pills.iter().enumerate() {
-            let (side, down, up) = pass::reach(p.lift);
-            let lo = bin(p.pos - DVec3::new(side, down, side));
-            let hi = bin(p.pos + DVec3::new(side, up, side));
-            for x in lo[0]..=hi[0] {
-                for y in lo[1]..=hi[1] {
-                    for z in lo[2]..=hi[2] {
-                        self.bins.entry([x, y, z]).or_default().push(i as u32);
-                    }
-                }
-            }
+        // (The tracks stay where they are from round to round.)
+        if self.lie.spots.is_empty() {
+            self.lie = Arc::new(Lie::of(&self.pills));
         }
     }
 
@@ -1491,7 +1562,7 @@ impl Rock {
     /// How much of the hollows' grid is rock at a point, 0 to 1.
     fn share(&self, p: DVec3) -> f64 {
         let q = (p - self.lumps.o) / FINE - DVec3::splat(0.5);
-        let f = q.floor();
+        let f = floor3(q);
         if f.min_element() < 0.0 {
             return 1.0;
         }
@@ -1563,7 +1634,7 @@ impl Rock {
     /// Blocks of rock a unit wide: how far the one at `p` stands out, about -1 to 1, its face
     /// leaning a little its own way.
     fn block(&self, p: DVec3) -> f64 {
-        let base = p.floor();
+        let base = floor3(p);
         let (mut near, mut out) = (f64::INFINITY, 0.0);
         for i in 0..27 {
             let c =
@@ -1590,7 +1661,7 @@ impl Rock {
     /// Above 0: rock.
     pub fn density(&self, p: DVec3) -> f64 {
         let hollow = self.hollow(p);
-        let Some(near) = self.bins.get(&bin(p)) else {
+        let Some(near) = self.lie.bins.get(&bin(p)) else {
             return hollow;
         };
         let far = f64::INFINITY;
@@ -1686,7 +1757,7 @@ impl Rock {
 
     /// The pills about a spot.
     fn near(&self, p: DVec3) -> &[u32] {
-        self.bins.get(&bin(p)).map_or(&[], |v| v)
+        self.lie.bins.get(&bin(p)).map_or(&[], |v| v)
     }
 
     fn corner(&self, v: [i64; 3]) -> bool {
@@ -1696,12 +1767,7 @@ impl Rock {
     /// `near`: the pills about a spot, but for any that do not reach it ([`Pill::about`]).
     fn corner_by<'a>(&'a self, v: [i64; 3], near: impl FnOnce(DVec3) -> &'a [u32]) -> bool {
         let p = DVec3::new(v[0] as f64, v[1] as f64, v[2] as f64) * CELL;
-        let base = (self.lumps.o / CELL).floor();
-        let k = [
-            v[0] - base.x as i64,
-            v[1] - base.y as i64,
-            v[2] - base.z as i64,
-        ];
+        let k = [0, 1, 2].map(|a| v[a] - self.low[a]);
         if (0..3).any(|i| k[i] < 0 || k[i] >= self.m[i] as i64) {
             return self.rocky(p, near(p).iter(), || self.hollow(p) > 0.0);
         }
@@ -1871,13 +1937,17 @@ impl Rock {
         // (Every timber there is has its pills in the small bins.)
         let small = reach <= BY_TIMBER;
         let bin = |p: DVec3| if small { timber_bin(p) } else { bin(p) };
-        let bins = if small { &self.by_timber } else { &self.bins };
+        let bins = if small {
+            &self.lie.by_timber
+        } else {
+            &self.lie.bins
+        };
         (0..=steps).all(|k| {
             let p = m.a.lerp(m.b, k as f64 / steps as f64);
             if of != Some(bin(p)) {
                 of = Some(bin(p));
                 let close = |i: &&u32| {
-                    let spot = self.spots[**i as usize];
+                    let spot = self.lie.spots[**i as usize];
                     let t = (spot - m.a).dot(dir).clamp(0.0, len);
                     (m.a + dir * t).distance_squared(spot) <= reach * reach
                 };
@@ -1991,8 +2061,7 @@ impl Field for Rock {
         self.all_about(centre, half_diag)
     }
     fn density(&self, p: DVec3) -> f64 {
-        let q = (p / CELL).round();
-        if self.corner([q.x as i64, q.y as i64, q.z as i64]) {
+        if self.corner(round3(p / CELL)) {
             1.0
         } else {
             -1.0
@@ -2004,7 +2073,7 @@ impl Field for Rock {
     /// least rock: the others stood in a line's ties (2026-12-26).
     fn exact_cut(&self, a: DVec3, b: DVec3) -> Option<f64> {
         let shape = self.passage_cut(a, b);
-        let Some(near) = self.bins.get(&bin((a + b) * 0.5)) else {
+        let Some(near) = self.lie.bins.get(&bin((a + b) * 0.5)) else {
             return shape;
         };
         // A line's own: which line, how central, the cut, whether `a` is the end in the air.

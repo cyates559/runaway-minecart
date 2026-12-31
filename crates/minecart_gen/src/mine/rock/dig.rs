@@ -4,6 +4,7 @@
 //! `dig.rs` (`notes/rounds/places`).
 
 use std::collections::BTreeSet;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use glam::DVec3;
 
@@ -745,7 +746,12 @@ pub struct Order {
     rest: Vec<usize>,
     /// (Round `rock-support`.) The hall alone, dug once for all rounds.
     pub(super) alone: std::sync::OnceLock<Lumps>,
+    /// How much farther a bank reaches at each lump ([`super::bank`]), once it was asked: the
+    /// banks of a track lie over each other, and every round asks again.
+    reach: Vec<AtomicU64>,
 }
+/// In [`Order::reach`]: nobody asked yet. (No number is it: it stands for none.)
+const UNASKED: u64 = u64::MAX;
 
 impl Order {
     pub fn of(places: &Places, dug: &Dug, ways: &[Way], d: &Digging) -> Self {
@@ -818,6 +824,19 @@ impl Order {
             core: of(true),
             alone: std::sync::OnceLock::new(),
             rest: of(false),
+            reach: (0..NN).map(|_| AtomicU64::new(UNASKED)).collect(),
+        }
+    }
+
+    pub(super) fn reach(&self, lump: usize, ask: impl FnOnce() -> f64) -> f64 {
+        let own = &self.reach[lump];
+        match own.load(Ordering::Relaxed) {
+            UNASKED => {
+                let v = ask();
+                own.store(v.to_bits(), Ordering::Relaxed);
+                v
+            }
+            v => f64::from_bits(v),
         }
     }
 }
@@ -832,10 +851,10 @@ pub fn dig(
     d: &Digging,
 ) -> Lumps {
     let lines = spots(ways, kept, piers);
-    let mut rock = drifts(&places.cell(dug.id), &lines);
     if d.bank >= 0.0 && !d.bare {
         return super::bank::banked(places, dug, ways, order, &lines, d);
     }
+    let mut rock = drifts(&places.cell(dug.id), &lines);
     // Where the supports found nothing, a pier of rock stays under the rails; a line that
     // passes below runs through it in its own drift.
     rock.piers = lines

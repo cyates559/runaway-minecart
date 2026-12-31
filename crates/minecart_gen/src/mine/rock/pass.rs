@@ -11,6 +11,7 @@ use glam::DVec3;
 
 use super::{bin, Pill, Rock, Way, ALONG, BED, BED_DEEP, CELL, DRIFT, PILL};
 use crate::camera::par_rows;
+use crate::maths::floor3;
 use crate::mine::dress::{self, POST_X};
 use crate::mine::lines::End;
 use crate::noise::gradient_noise;
@@ -930,8 +931,7 @@ impl Rock {
     /// The same at a corner of the drawn grid, remembered.
     fn corner_to_passage(&self, v: [i64; 3]) -> Option<f64> {
         let at = |v: [i64; 3]| DVec3::new(v[0] as f64, v[1] as f64, v[2] as f64) * CELL;
-        let base = (self.lumps.o / CELL).floor().as_i64vec3();
-        let k = [v[0] - base.x, v[1] - base.y, v[2] - base.z];
+        let k = [0, 1, 2].map(|a| v[a] - self.low[a]);
         if (0..3).any(|i| k[i] < 0 || k[i] >= self.m[i] as i64) {
             return self.to_passage(at(v));
         }
@@ -999,7 +999,7 @@ impl Rock {
     /// The same for spots close to one another, by what was worked out for those before.
     pub(super) fn drawn_solid_by(&self, p: DVec3, lately: &mut Lately) -> bool {
         let g = p / CELL;
-        let base = g.floor();
+        let base = floor3(g);
         let f = g - base;
         let low = [base.x as i64, base.y as i64, base.z as i64];
         if let Some(all) = self.all_of_cell(low) {
@@ -1082,8 +1082,7 @@ impl Rock {
     /// Whether a cell of the drawn grid, by its low corner, lies in a lump that is all rock or
     /// all air: which of the two. (Not at a lump's upper sides: there it has corners of others.)
     fn all_of_cell(&self, v: [i64; 3]) -> Option<bool> {
-        let base = (self.lumps.o / CELL).floor().as_i64vec3();
-        let k = [v[0] - base.x, v[1] - base.y, v[2] - base.z];
+        let k = [0, 1, 2].map(|a| v[a] - self.low[a]);
         if (0..3).any(|i| k[i] < 0 || k[i] >= self.m[i] as i64) {
             return None;
         }
@@ -1102,12 +1101,12 @@ impl Rock {
     /// How far there is nothing but air from a spot, one way, as far as its lump says: 0 where
     /// that has to be asked.
     pub(super) fn air_ahead(&self, p: DVec3, dir: DVec3) -> f64 {
-        let g = p / CELL - (self.lumps.o / CELL).floor();
-        let k = g.floor();
+        let g = p / CELL - DVec3::from(self.low.map(|v| v as f64));
+        let k = floor3(g);
         if (0..3).any(|i| k[i] < 0.0 || k[i] >= self.m[i] as f64) {
             return 0.0;
         }
-        let of = (k / ALONG as f64).floor();
+        let of = floor3(k / ALONG as f64);
         let lump = super::dig::id(of.x as usize, of.y as usize, of.z as usize);
         if self.plain[lump] != super::Plain::Air {
             return 0.0;

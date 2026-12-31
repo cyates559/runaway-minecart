@@ -46,8 +46,58 @@ pub fn len2(a: f64, b: f64) -> f64 {
 pub fn dir(psi: f64) -> [f64; 2] {
     [cos(psi), sin(psi)]
 }
+/// `p.floor()`, digit for digit, for numbers of less than 2^52: without the instruction for it, which
+/// a program for every PC may not use, that is three calls of the system's library.
+#[inline]
+pub fn floor3(p: DVec3) -> DVec3 {
+    let one = |x: f64| {
+        let t = x as i64 as f64;
+        t - f64::from(u8::from(t > x))
+    };
+    DVec3::new(one(p.x), one(p.y), one(p.z))
+}
+/// `p.round()`, in the same way.
+#[inline]
+pub fn round3(p: DVec3) -> [i64; 3] {
+    let one = |x: f64| {
+        let t = x as i64;
+        // (Exact: they lie less than 1 apart.)
+        let off = x - t as f64;
+        t + i64::from(off >= 0.5) - i64::from(off <= -0.5)
+    };
+    [one(p.x), one(p.y), one(p.z)]
+}
 /// Rounded to a millionth: takes the last digits off a number that older code worked out with
 /// the system's functions.
 pub fn settled(x: f64) -> f64 {
     (x * 1e6).round() / 1e6
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn whole_numbers_come_out_as_the_system_has_them() {
+        let half = 0.5f64;
+        let edge = [
+            half,
+            half.next_down(),
+            half.next_up(),
+            0.0,
+            1.0f64.next_down(),
+        ];
+        let near = (-40..40).flat_map(|k| edge.map(|e| f64::from(k) + e));
+        let far = (0..20_000u64).map(|k| {
+            let k = crate::rng::mix64(k);
+            (k as i64 as f64) / 2f64.powi(11 + (k % 50) as i32)
+        });
+        for x in near.chain(far) {
+            for x in [x, -x] {
+                let p = DVec3::new(x, -x, x * 0.37);
+                assert_eq!(floor3(p), p.floor());
+                assert_eq!(round3(p), p.round().as_i64vec3().to_array());
+            }
+        }
+    }
 }

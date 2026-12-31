@@ -57,7 +57,7 @@ impl Rock {
         };
         let own = |n: &Pill| n.line as usize == line && (n.s - s).abs() < 12.0;
         let air = from + DVec3::Y * (top + CELL);
-        let near = self.bins.get(&bin(air)).into_iter().flatten();
+        let near = self.lie.bins.get(&bin(air)).into_iter().flatten();
         let on = near
             .map(|&i| &self.pills[i as usize])
             .filter(|n| !own(n))

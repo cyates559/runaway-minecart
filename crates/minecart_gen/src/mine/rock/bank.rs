@@ -136,7 +136,11 @@ pub(super) fn banked(
                     };
                     let m = rock.mid(j);
                     // (Two lumps at the top: a narrower one would be taken for a string.)
-                    let more = if high - y < LUMP { 0.0 } else { vary.reach(m) };
+                    let more = if high - y < LUMP {
+                        0.0
+                    } else {
+                        order.reach(j, || vary.reach(m))
+                    };
                     let r = (out + more).max(wide);
                     if len2(m.x - p.x, m.z - p.z) <= r && !own[j] {
                         put.push(j);

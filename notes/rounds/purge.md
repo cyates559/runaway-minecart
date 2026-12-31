@@ -1,6 +1,28 @@
 # `purge`: the clean-up after the release
 
-**Where it stands (2026-12-30):** v0.6.0 is out; started 19:41. Pane: Opus 5.6, high effort.
+**Where it stands (2026-12-30):** the abandoned track experiments are out, and the wait before a ride is about a sixth shorter. Next: the old generator (`--old-mine`), then what nobody calls. Pane: Opus 5.6, high effort.
+
+## What went
+
+- **The abandoned track experiments:** `grown`, `roam`, `lattice`, `link`, `network`, `hollows` of `minecart_gen` and the eight examples that only showed them (`blind`, `graph`, `grown`, `hollows`, `lines`, `roam`, `wander`, `small`): about 21,900 lines. The game never called them.
+
+## What got faster
+
+The wait before a ride: digging the places round the beginning, on ten threads, nothing else running, two turns each. The rock drawn is the same number for number (`mark`).
+
+| mine | before | after | work before | work after |
+|---|---|---|---|---|
+| 7 | 12.6 s | 10.0 to 10.4 s | 70 s | 53 to 58 s |
+| 39 | 7.5 s | 6.1 to 6.3 s | 52 s | 37 s |
+| 1424597614309102006 | 3.9 s | 3.2 s | 15 s | 11 s |
+
+Measured with `cargo run --release -p minecart_gen --example first_wait -- <seed> ..` (here on the dev build, both sides), not yet in the game itself. What did it: a face's colour remembers the corners its neighbours asked for, rounding no longer goes through the system's library, and the rounds of one digging share what stays the same between them.
+
+## Moved in the files `wall-and-floor` also changes
+
+- `mine/rock.rs`: the fields `spots`, `bins` and `by_timber` are now in `self.lie` (`self.lie.bins`), built by `Lie::of` instead of in `lay`; the new field `low` is the drawn grid's first corner; `ask` takes `Option<&Answers>`; `take_curtains` uses `ByColumn` instead of hash maps; `.floor()`/`.round()` of a spot are `floor3`/`round3` in the busy places. `WAY` is in `supports.rs`.
+- `rock/bank.rs`: one line, `order.reach(j, || vary.reach(m))` for `vary.reach(m)`.
+- `rock/dig.rs`: `Order` has a new field `reach`; the drifts are only worked out where nothing is banked.
 
 ## The user's words (2026-12-30)
 

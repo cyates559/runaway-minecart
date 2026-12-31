@@ -6,11 +6,11 @@
 use std::cell::{OnceCell, RefCell};
 use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicU8, Ordering};
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 
 use glam::DVec3;
 
-use super::{bin, choose, dig, mix64, pass, Around, Built, Held, Pill, Plain, Rock};
+use super::{bin, choose, dig, mix64, pass, Around, Built, Held, Lie, Pill, Plain, Rock};
 use super::{ALONG, BIN, CELL, FINE, GONE, LUMP};
 use crate::camera::par_rows;
 use crate::hands::by_parts;
@@ -25,6 +25,8 @@ const READS: (usize, usize) = (1, 2);
 pub(super) struct Before {
     pub(super) fine: Vec<f32>,
     pub(super) left: Vec<AtomicU8>,
+    /// Where the tracks are.
+    pub(super) lie: Arc<Lie>,
     /// Both times that every corner was asked ([`Rock::ask`]).
     pub(super) asked: [Answers; 2],
 }
@@ -197,7 +199,7 @@ impl Rock {
             for y in a[1]..=b[1] {
                 for z in a[2]..=b[2] {
                     let bin = [x, y, z];
-                    out.extend(self.bins.get(&bin).map(|all| Beside {
+                    out.extend(self.lie.bins.get(&bin).map(|all| Beside {
                         bin,
                         same: !other.contains(&bin),
                         all,
@@ -342,7 +344,7 @@ impl Rock {
             .zip(&was.pills)
             .map(|(a, b)| a == b)
             .collect();
-        for (k, _) in (self.bins.iter()).filter(|(_, l)| l.iter().any(|&i| !same[i as usize])) {
+        for (k, _) in (self.lie.bins.iter()).filter(|(_, l)| l.iter().any(|&i| !same[i as usize])) {
             let low = DVec3::new(k[0] as f64, k[1] as f64, k[2] as f64) * BIN - self.lumps.o;
             let span = |a: usize| {
                 let to = |v: f64| (v / LUMP).floor().clamp(0.0, size[a] as f64 - 1.0) as usize;
@@ -530,7 +532,7 @@ mod tests {
             let rock = Rock::new(&places, &dug, &once, look);
             let mixed: Vec<usize> = (0..rock.plain.len())
                 .filter(|&l| rock.plain[l] == Plain::Mixed)
-                .filter(|&l| rock.bins.contains_key(&bin(rock.lumps.mid(l))))
+                .filter(|&l| rock.lie.bins.contains_key(&bin(rock.lumps.mid(l))))
                 .collect();
             let none = HashSet::new();
             let all = par_rows(3000, |i| {

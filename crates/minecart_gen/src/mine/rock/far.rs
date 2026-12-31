@@ -6,13 +6,14 @@
 //! scarier"). Where the two sizes meet the wide cubes are cut as the small ones are, so that
 //! there is neither a gap nor a face twice ([`blocks`]).
 
-use std::cell::RefCell;
+use std::cell::{Cell, OnceCell, RefCell};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use glam::{DVec3, I64Vec3, Vec3};
 
 use super::{Rock, Way, CELL};
 use crate::camera::par_rows;
+use crate::maths::round3;
 use crate::mesh::{
     chunks_touching, BlockClass, ChunkCoord, ChunkMesh, Field, CHUNK_CELLS, SAMPLE_BLOCK_MIN, TETS,
 };
@@ -145,7 +146,25 @@ fn blocks<F: Field>(
     if mine.is_empty() {
         return out;
     }
-    let solid_at = |p: DVec3| rock.density((p / cell).round() * cell) > 0.0;
+    // (A face asks 33 times for its shade, and the faces beside it ask for the same corners: they
+    // are remembered, as far about the chunk as a shade reaches. 0: nobody asked.)
+    const ABOUT: i64 = 8;
+    const WIDE: i64 = CHUNK_CELLS as i64 + 2 * ABOUT;
+    let lately: OnceCell<Vec<Cell<u8>>> = OnceCell::new();
+    let solid_at = |p: DVec3| {
+        let g = round3(p / cell);
+        let ask = || rock.density(DVec3::from(g.map(|g| g as f64)) * cell) > 0.0;
+        let k = [0, 1, 2].map(|a| g[a] - base[a] + ABOUT);
+        if k.iter().any(|k| !(0..WIDE).contains(k)) {
+            return ask();
+        }
+        let lately = lately.get_or_init(|| vec![Cell::new(0); (WIDE * WIDE * WIDE) as usize]);
+        let own = &lately[((k[0] * WIDE + k[1]) * WIDE + k[2]) as usize];
+        if own.get() == 0 {
+            own.set(1 + u8::from(ask()));
+        }
+        own.get() == 2
+    };
     // From the lower corner on, whichever cube asks, so that all cut an edge alike. (Five or so
     // ask for the same, and the rock takes long to say: it is remembered.)
     let known: RefCell<HashMap<[u64; 6], DVec3>> = RefCell::default();

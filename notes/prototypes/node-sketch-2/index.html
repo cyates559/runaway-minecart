@@ -4,7 +4,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;600;800&display=swap">
 <style>
-:root{color-scheme:light dark;--bg:light-dark(#fff,#141718);--ink:light-dark(#171b1d,#eef1f0);--soft:light-dark(#566064,#a9b3b5);--rock:light-dark(#e3e6e5,#23292b);--stone:light-dark(#a3aeae,#4d5a5d);--line:light-dark(#aab2b4,#4b5558);--hot:light-dark(#c8102e,#ff5468)}
+:root{color-scheme:light dark;--bg:light-dark(#fff,#141718);--ink:light-dark(#171b1d,#eef1f0);--soft:light-dark(#566064,#a9b3b5);--rock:light-dark(#e3e6e5,#23292b);--stone:light-dark(#bcc5c5,#3f4a4d);--deep:light-dark(#87959a,#64757a);--line:light-dark(#aab2b4,#4b5558);--hot:light-dark(#c8102e,#ff5468)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Archivo,system-ui,sans-serif;overflow-x:clip}
@@ -29,9 +29,9 @@ text{font:600 15px Archivo,sans-serif;fill:var(--ink)}
 .sw{width:14px;height:14px;border-radius:50%}
 </style></head><body>
 <div class="in"><h1>Open caves, walls by the track</h1>
-<p>The second throwaway. Small drops in place of the big stars, at most four connections at a point, and caves as tall as the cube with a wall beside the track. Still no retries.</p></div>
+<p>A throwaway, now with plunges a cart can ride and walls that stand on rock. Press Ride it to sit in the cart; Left and Right pick the way at a switch.</p></div>
 <div id="bar"><div class="in row"><button id="go" class="main">Ride it</button><button id="new">New seed</button><label for="seed">Seed</label><input id="seed" inputmode="numeric" value="1">
-<label for="size">Cubes</label><select id="size"><option value="2">2 by 2</option><option value="3">3 by 3</option></select></div></div>
+<label for="size">Cubes</label><select id="size"><option value="1">1</option><option value="2">2 by 2</option><option value="3">3 by 3</option></select></div></div>
 <div class="in"><h2>From above, one layer</h2><div class="row" id="steps"></div><p id="say"></p>
 <div class="row"><span>Layer</span><span class="row" id="lay" style="padding:0"></span></div></div>
 <div class="view"><svg id="flat" role="img" aria-label="The flat drawing of one layer"></svg></div>
@@ -39,28 +39,24 @@ text{font:600 15px Archivo,sans-serif;fill:var(--ink)}
 <h2>The same cubes in 3D</h2><p>Drag to turn, scroll or pinch to zoom, right-drag or two fingers to move. Each colour is a layer, 48 m above the next. A cube is 480 m wide and 10 layers high; four layers are drawn. Red is a tight bend, or a red bar where nothing holds the track up.</p>
 <div class="row"><span class="row" id="show" style="padding:0"></span><button id="rock" aria-pressed="true">Rock</button><label for="cut">Cut away rock</label><input id="cut" type="range" min="0" max="100" value="45"></div><p id="dig" style="min-height:1.6em;margin:0 0 6px"></p></div>
 <div class="view"><canvas id="deep" aria-label="The track in 3D"></canvas><div id="ride"><button id="left" aria-pressed="false">Left</button><span id="read"></span><button id="right" aria-pressed="false">Right</button><button id="stop">Stop</button></div></div>
-<div class="in"><div class="two"><div><h2>What changed</h2><ul>
-<li><b>No more hexagons.</b> A drop takes one line in and lets one or two out. Almost no point has more than four connections: 15 in about 95,000 did.</li>
-<li><b>More crossings.</b> About four times as many per kilometre as in the first sketch, because lines now head for different drops.</li>
-<li><b>Caves as tall as the cube.</b> 78% of the space is open. On 78% of the track you can see 20 m or more to one side; about 5% is in a tunnel.</li>
-<li><b>A wall beside the track.</b> 92% of the track is close enough to a wall for a wall support. Another 3% stands on rock below.</li></ul></div>
-<div><h2>How the rock is made</h2><ul>
-<li>It starts as all cave. Every stretch of track then turns the triangle on one of its sides to rock, from a little above the track to about 17 m below it.</li>
-<li>Columns run through all layers, one every 240 m. A bar of rock joins each wall to a column.</li>
-<li>Last, room for a cart is cut along every track.</li>
-<li>Nothing is retried. The rock for one layer of a cube takes about a tenth of a second here, and the track about 6 thousandths.</li></ul></div>
+<div class="in"><div class="two"><div><h2>What changed this time</h2><ul>
+<li><b>Plunges you can ride.</b> Every height is now worked out from how fast a cart may tip over and level out. Nothing is steeper than 45 degrees. In the last version a cart would have lifted off the rails about 8 times per kilometre; now it is a little under once.</li>
+<li><b>Walls stand on rock.</b> Half of them go all the way down to rock in the layer below. The rest have no rock under them, so a bar still joins them to a column.</li>
+<li><b>Easier to look at.</b> It opens on one cube. On the ride you sit in a cart, and its speed follows the slope.</li></ul></div>
+<div><h2>What held</h2><ul>
+<li><b>74% of the space is open cave,</b> as tall as the cube, and 93% of the track is close enough to a wall for a wall support.</li>
+<li>No door without a way on, no ride stuck and no two tracks through each other, over 56 seeds and about 5,600 km of track. These are counts, not proofs.</li>
+<li>Tracks and rock still come from one calculation each. Nothing is drawn at random again until it fits.</li></ul></div>
 <div><h2>Where it breaks</h2><ul>
-<li><b>Plunges still start too suddenly.</b> I left them alone this time. Some are far too steep, up to 78 degrees.</li>
-<li><b>Tight bends.</b> About 4 in 100 are under 18 m, a little more than before; the tightest is 5 m. Easing in and banking are still missing.</li>
-<li><b>Gaps in the support.</b> Nothing holds about 5% of the track (red bars). All but one of these gaps are short enough for a bridge.</li>
-<li><b>Beams in the way.</b> About 1 support in 1,400 stands in another track's way.</li>
-<li><b>A few loose rocks</b> still float, the largest about 10 m across.</li>
-<li><b>Bars of rock in the air.</b> The bars that join walls to columns cross open cave, much like bridges. You once said rock should not be a bridge.</li></ul></div>
+<li><b>Fewer plunges.</b> One about every 450 m, where it was one every 200 m. A plunge a cart can ride needs a longer straight.</li>
+<li><b>A few tops are still too sudden.</b> About 6 in 100 straights, mostly on short lines that have to come down a whole half layer.</li>
+<li><b>Tight bends.</b> Between 4 and 5 in 100 are under 18 m; the tightest is 5 m. Easing in and banking are still missing.</li>
+<li><b>Gaps in the support.</b> Nothing holds about 4% of the track (red bars). Nearly all of those gaps are short enough for a bridge.</li>
+<li><b>More tunnel than before:</b> about 13% of the track, because more walls go all the way down.</li></ul></div>
 <div><h2>What I would ask you next</h2><ol>
-<li>On the ride, is this the kind of cave you meant? More open, or more rock?</li>
-<li>Are the bars of rock between walls and columns fine, or should walls stand on rock all the way down where they can? That would mean less open cave.</li>
-<li>Shall I fix the plunges next, so a cart can really ride them?</li></ol></div></div>
-<p style="margin:24px 0 60px">Counted over 80 seeds and about 7,400 km of track: no line without a way down, no ride stuck, no two tracks through each other. The rock was counted over 32 seeds. These are counts, not proofs. The sizes are my guesses.</p>
+<li>Ride it: do the plunges feel right, or should some be bigger? Bigger ones need longer straights, so there would be fewer bends near them.</li>
+<li>Is it time to try this in the real game, in a test world of its own? That would be the first time you can judge it properly.</li></ol></div></div>
+<p style="margin:24px 0 60px">The rock was counted over 24 seeds. The sizes are my guesses.</p>
 </div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>

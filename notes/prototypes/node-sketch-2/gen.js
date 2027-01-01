@@ -7,7 +7,8 @@
   const CELL = 60, JIT = 11, NEAR = 38, NEARD = 47;         // points: one per cell, moved by up to JIT; least spacing
   const RING = 60, CT = 14, LANE = 2.1, RAIM = 18;       // points round a drop; half the gap of a double track; radius aimed at
   const TSHARE = 0.42, TMAX = 26;               // a bend may use this share of the way to the nearest point
-  const BRIDGE = 2.9;                           // over and under: each line moves this much
+  const CREST = 1 / 60, SAG = 1 / 14, STEEP = 1, CALM = 0.045, ENDS = 0.09; // how fast a track may tip over (24 m/s stays on), and level out; steepest
+  const BRIDGE = 2.9, SHORT = 250, DOOR = 13;                           // over and under: each line moves this much
 
   function hash(...a) {                         // whole numbers in, 0..1 out
     let h = 0x9e3779b9;
@@ -49,11 +50,34 @@
     return t.filter(s => s.a < n && s.b < n && s.c < n).map(s => [s.a, s.b, s.c]);
   }
 
+  // A straight of length L whose slopes at its ends are given: the most and the least it can fall while it
+  // tips over no faster than CREST and levels out no faster than SAG (f times that, if f is given).
+  function limits(L, ma, mb, f = 1) {
+    const c = CREST * f, g = SAG * f;
+    let hi = (L + ma / c + mb / g) / (1 / c + 1 / g); hi = Math.max(ma, mb, Math.min(STEEP, hi));
+    let lo = (ma / g + mb / c - L) / (1 / c + 1 / g); lo = Math.min(ma, mb, Math.max(0.004, lo));
+    const make = (m, k1, k2) => { const x1 = Math.abs(m - ma) / k1, x2 = Math.abs(m - mb) / k2, a = L - x2; const at = x => x < x1 ? ma * x + Math.sign(m - ma) * k1 * x * x / 2 : x < a ? at0 + m * (x - x1) : at0 + m * (a - x1) + m * (x - a) - Math.sign(m - mb) * k2 * (x - a) ** 2 / 2; const at0 = ma * x1 + Math.sign(m - ma) * k1 * x1 * x1 / 2; return { at, fall: at(L), ok: x1 + x2 <= L + 1e-6 }; };
+    return { most: make(hi, c, g), least: make(lo, g, c) };
+  }
+  // The fall of a straight, place by place: a mix of the two, so it keeps both limits whenever it can.
+  function profile(L, ma, mb, D) {
+    let f = 1, l = limits(L, ma, mb); const fits = l => l.most.ok && l.least.ok && D <= l.most.fall + 1e-6 && D >= l.least.fall - 1e-6;
+    const ok = fits(l); if (!ok) { let a = 1, b = 400; for (let n = 0; n < 24; n++) { f = Math.sqrt(a * b); fits(limits(L, ma, mb, f)) ? b = f : a = f; } f = b; l = limits(L, ma, mb, f); }
+    const t = Math.max(0, Math.min(1, (D - l.least.fall) / (l.most.fall - l.least.fall || 1)));
+    return { ok, f, at: x => t * l.most.at(x) + (1 - t) * l.least.at(x) };
+  }
+
   function World(seed) {
     const H = (...a) => hash(seed, ...a), memo = new Map();
     const once = (k, f) => { if (!memo.has(k)) memo.set(k, f()); return memo.get(k); };
     const drains = (i, j, k) => mod2(i + j + k) === 0;   // true: its doors lead in, its middle leads down
 
+    // A door lies lower the nearer it is to a drop on the side it feeds, so both sides fall alike.
+    const level = (d, i, j, k, ax) => {
+      const a = [i, j], b = ax ? [i, j + 1] : [i + 1, j], g = drains(i, j, k) ? a : b, o = drains(i, j, k) ? b : a;
+      const to = Math.min(...drops(g[0], g[1], k).map(q => dist(d, q.ring[0]) + RING)), from = Math.min(...drops(o[0], o[1], k + 1).map(q => Math.min(dist(d, q.ring[2]), dist(d, q.ring[3])) + RING));
+      return Math.max(-DOOR, Math.min(DOOR, GAP * to / (to + from) - GAP / 2));
+    };
     // The doors of the face between a cube and its neighbour at +x (axis 0) or +y (axis 1).
     const doors = (i, j, k, ax) => once(`d${i},${j},${k},${ax}`, () => {
       const r = H(i, j, k, ax, 1), v = H(i, j, k, ax, 2), w = H(i, j, k, ax, 3);
@@ -61,8 +85,8 @@
       return at.map((s, n) => ({
         id: `D${i},${j},${k},${ax},${n}`, kind: 'door', ax, h: H(i, j, k, ax, 4 + n),
         x: (ax ? i * S + s : (i + 1) * S), y: (ax ? (j + 1) * S : j * S + s),
-        z: GAP * k + 3 * H(i, j, k, ax, 6 + n) - 1.5
-      }));
+        z: GAP * k
+      })).map(d => ({ ...d, z: GAP * k + level(d, i, j, k, ax) }));
     });
     // The drops out of the gathering cube-layer k into the one below it: one in most quarters of the cube.
     // Five points stand round each: 0 is the way in, 2 and 3 the ways out below, straight on and a little aside.
@@ -119,7 +143,7 @@
       // A filling cube starts with a plunge. A draining one is calm, or has a plunge on the way.
       const wild = dr && H(i, j, k, 42) < 0.5, share = wild ? 0.25 + 0.15 * H(i, j, k, 40) : 0, at = 0.45 + 0.25 * H(i, j, k, 41), bow = dr ? 1.5 + 0.6 * H(i, j, k, 43) : 0.85 + 0.35 * H(i, j, k, 43);
       const fall = u => { const t = Math.max(0, Math.min(1, (u - at) / 0.2)); return (1 - share) * u ** bow + share * t * t * (3 - 2 * t); };
-      const span = GAP / 2 - 1.5;                // the door heights vary by 1.5
+      const span = GAP / 2;
       P.forEach((p, n) => { p.d = d[n]; if (p.z === undefined) p.z = zc + (dr ? 1 : -1) * span * fall(d[n]); });
       const calm = 0.05;
 
@@ -127,7 +151,7 @@
       // sweep from its drop outward (every step falls, so there are no circles). Dear: a bend under 18 m,
       // a fifth connection at a point, running beside another line's bend. Cheap: crossing another line.
       const order = [...Array(graphN).keys()].filter(a => d[a] < Infinity).sort((a, b) => d[a] - d[b]);
-      const inward = (a, b) => d[b] < d[a] && Math.abs(P[a].z - P[b].z) > 0.015 * way(a, b);
+      const inward = (a, b) => d[b] < d[a] && span * (fall(d[a]) - fall(d[b])) > (P[a].kind === 'door' ? 0 : 0.015 * way(a, b));
       const ang = (o, p) => Math.atan2(P[p].y - P[o].y, P[p].x - P[o].x), within = (x, lo, hi) => { const m = t => ((t - lo) % 6.2831853 + 6.2831853) % 6.2831853; return m(x) < m(hi); };
       const met = P.map(() => []), at4 = P.map(() => new Set());
       const pass = (o, a, n) => {
@@ -152,7 +176,9 @@
         }
         return v;
       };
-      const start = (v, s) => { let best = null; for (const n of adj[s]) { const w = v.get(s * 1000 + n); if (!w) continue; const r0 = radius(P[s].T, 2 * turn({ x: P[s].nx, y: P[s].ny }, dir(P[s], P[n]))), c = w.c + (r0 < RAIM ? 300 + 60 * (RAIM - r0) : 0); if (!best || c < best.c) best = { c, n, s, v }; } return best; };
+      // A short line would have to fall too steeply: dear.
+      const brief = (v, s, n) => { let a = s, l = 0; while (n >= 0) { l += dist(P[a], P[n]); const w = v.get(a * 1000 + n); a = n; n = w.n; } return Math.max(0, SHORT - l) * 8; };
+      const start = (v, s) => { let best = null; for (const n of adj[s]) { const w = v.get(s * 1000 + n); if (!w) continue; const r0 = radius(P[s].T, 2 * turn({ x: P[s].nx, y: P[s].ny }, dir(P[s], P[n]))), c = w.c + (r0 < RAIM ? 300 + 60 * (RAIM - r0) : 0); const o = c + brief(v, s, n); if (!best || o < best.c) best = { c: o, n, s, v }; } return best; };
       const paths = [], lost = [], claimed = new Set(), bare = [];
       const lay = b => {
         const path = [b.s]; let a = b.s, n = b.n;
@@ -169,7 +195,7 @@
         let c = null; for (let m = 0; m < M0; m++) { const b = start(sweep(m, s), s); if (b) { b.w = b.c + 250 * H(i, j, k, 52, m, s); if (!c || b.w < c.w) c = b; } }
         c ? lay(c) : lost.push(s);
       }
-      return { i, j, k, dr, P, graphN, tris, adj, paths, lost, bare, calm, M0 };
+      return { i, j, k, dr, P, graphN, tris, adj, near: nb.map(v => [...v].filter(b => b < graphN)), paths, lost, bare, calm, M0 };
     });
 
     // Lines, lanes and what happens at each point. An edge always runs downhill.
@@ -200,7 +226,66 @@
           nodes.get(p[q]).passes.set(key, { a, la, b, lb });
         }
       });
-      const falls = (e, d) => e.A.z + e.off0 - e.B.z - e.off1 - d > 0.015 * e.len;
+      for (const [a, nd] of nodes) {             // no point takes more room than its bends need
+        const ps = [...nd.passes.values()], P0 = P[a], wide = ps.length === 1 ? 28 : 36; P0.T = Math.min(P0.T, Math.max(ps.length === 1 ? 4 : 12, ...ps.map(p => wide * Math.tan(turn(p.a.u, p.b.u) / 2))));
+      }
+      // The heights, now for the chosen lines alone. Every stretch gets a share of the fall: by its length,
+      // and a plunge gets more. Above and below a point the longest way counts, so each stretch must fall.
+      const down = (a, b) => (pl.dr ? P[b].d - P[a].d : P[a].d - P[b].d), order = [...new Set([...E.values()].flatMap(e => [e.a, e.b]))].sort(down), into = new Map(), outof = new Map();
+      for (const e of E.values()) { into.has(e.b) ? into.get(e.b).push(e) : into.set(e.b, [e]); outof.has(e.a) ? outof.get(e.a).push(e) : outof.set(e.a, [e]); }
+      const longest = () => { const up = new Map(), dn = new Map(); for (const p of order) up.set(p, Math.max(0, ...(into.get(p) || []).map(e => up.get(e.a) + e.w))); for (const p of order.slice().reverse()) dn.set(p, Math.max(0, ...(outof.get(p) || []).map(e => dn.get(e.b) + e.w))); return { up, dn }; };
+      for (const e of E.values()) { e.L = e.len - e.A.T - e.B.T; e.w = e.len; }
+      const set = new Set(order), zs = new Map(), ze = new Map();
+      for (const p of order) zs.set(p, into.has(p) ? Math.min(...into.get(p).map(e => zs.get(e.a))) : P[p].z);
+      for (const p of order.slice().reverse()) ze.set(p, outof.has(p) ? Math.max(...outof.get(p).map(e => ze.get(e.b))) : P[p].z);
+      const top = new Map(), low = new Map(); for (const p of order) top.set(p, into.has(p) ? Math.max(...into.get(p).map(e => top.get(e.a))) : P[p].z); for (const p of order.slice().reverse()) low.set(p, outof.has(p) ? Math.min(...outof.get(p).map(e => low.get(e.b))) : P[p].z);
+      const tall = (a, b) => top.get(a) - low.get(b);
+      let way = longest();
+      for (const e of E.values()) {
+        const need = e.need = Math.max(4, tall(e.a, e.b)) / (way.up.get(e.a) + e.len + way.dn.get(e.b)); // the slope if nothing plunged
+        e.dive = e.lanes.length === 1 && e.L > 24 && hash(seed, i, j, k, 61, e.a, e.b) < (need > 0.07 ? 0.9 : need > 0.055 ? 0.6 : 0.35);
+      }
+      for (const p of order) P[p].m = Math.max(0.02, Math.min(0.2, 0.75 * (zs.get(p) - ze.get(p)) / (way.up.get(p) + way.dn.get(p))));
+      for (const e of E.values()) { const m = Math.max(0.02, Math.min(0.2, 0.75 * e.need)); e.w = e.dive ? m * (e.A.T + e.B.T) + 0.9 * limits(e.L, m, m).most.fall : m * e.len + Math.min(0.25 * m * e.len, 0.8 * (limits(e.L, m, m).most.fall - m * e.L)); }
+      way = longest();
+      for (const p of order) { const u = way.up.get(p), q = way.dn.get(p), P0 = P[p]; if (P0.kind !== 'door' && P0.kind !== 'drop') { P0.z = (zs.get(p) * q + ze.get(p) * u) / (u + q); } }
+      // All lines at a point lie in one tilted plane, so they meet level wherever they meet.
+      for (const [a, nd] of nodes) { let gx = 0, gy = 0; for (const p of nd.passes.values()) { gx -= p.a.u.x + p.b.u.x; gy -= p.a.u.y + p.b.u.y; } const l = Math.hypot(gx, gy) || 1; P[a].gx = gx / l * P[a].m; P[a].gy = gy / l * P[a].m; }
+      for (const e of E.values()) for (const p of [e.A, e.B]) {
+        if (p.kind === 'door') { const t = pl.dr ? 1 : -1; p.gx = -p.nx * t * ENDS; p.gy = -p.ny * t * ENDS; }
+        if (p.kind === 'drop') { const q = drops(i, j, pl.dr ? k : k + 1).find(o => o.c.id === p.id), u = dir(q.ring[0], q.c); p.gx = -u.x * ENDS; p.gy = -u.y * ENDS; }
+      }
+      // Every stretch has a least and a most it can fall and still be ridden. All of that together is a
+      // set of "no further apart than" rules; the shortest ways through them say how far each height may
+      // move, and each point in turn takes the nearest allowed height to the one wanted. Where the
+      // rules contradict each other, only the stretches in that contradiction are loosened, step by step.
+      // A line too short (or too long) for its fall is loosened first, alone.
+      for (const e of E.values()) { const ma = -(e.A.gx * e.u.x + e.A.gy * e.u.y), mb = -(e.B.gx * e.u.x + e.B.gy * e.u.y), l = limits(e.L, ma, mb), c = ma * e.A.T + mb * e.B.T, base = c + (ma + mb) / 2 * e.L; e.cap = [base, Math.max(0.01, l.most.fall + c - base)]; e.f = 1; }
+      const thin = new Map(), thinUp = new Map(), least = (list, get) => { let b = null; for (const e of list || []) { const o = get(e), v = [o[0] + e.cap[0], o[1] + e.cap[1], o[2]]; if (!b || v[0] + v[1] - v[2] < b[0] + b[1] - b[2]) b = v; } return b; };
+      for (const p of order) thinUp.set(p, least(into.get(p), e => thinUp.get(e.a)) || [0, 0, P[p].z]); for (const p of order.slice().reverse()) thin.set(p, least(outof.get(p), e => thin.get(e.b)) || [0, 0, -P[p].z]);
+      for (const e of E.values()) { const a = thinUp.get(e.a), b = thin.get(e.b), c = a[0] + e.cap[0] + b[0], v = a[1] + e.cap[1] + b[1]; e.f = Math.max(1, Math.min(40, 1.08 * (a[2] + b[2] - c) / v)); }
+      const V = [...set], N0 = V.length, ix = new Map(V.map((p, q) => [p, q])), fixed = V.map((p, q) => q).filter(q => P[V[q]].kind === 'door' || P[V[q]].kind === 'drop');
+      const rules = f => {
+        const W = new Float64Array(N0 * N0).fill(1e9), nx = new Int16Array(N0 * N0).fill(-1), put = (a, b, v) => { if (v < W[a * N0 + b]) { W[a * N0 + b] = v; nx[a * N0 + b] = b; } };   // z[a] - z[b] <= v
+        for (let q = 0; q < N0; q++) W[q * N0 + q] = 0;
+        for (const e of E.values()) { const ma = -(e.A.gx * e.u.x + e.A.gy * e.u.y), mb = -(e.B.gx * e.u.x + e.B.gy * e.u.y), l = limits(e.L, ma, mb, f * e.f), c = ma * e.A.T + mb * e.B.T, a = ix.get(e.a), b = ix.get(e.b); put(a, b, l.most.fall * 1 + c); put(b, a, -(Math.max(l.least.fall, 0.01) + c)); }
+        for (const a of fixed) for (const b of fixed) put(a, b, P[V[a]].z - P[V[b]].z);
+        for (let m = 0; m < pl.M0; m++) for (let q = 0; q < N0; q++) { const p = P[V[q]]; if (p.kind === 'door' || p.kind === 'drop') continue; const far = dist(p, P[m]); if (far > 110) continue; const gap = 3.4, o = ix.get(m); if (o === undefined) continue; pl.dr ? put(o, q, -gap) : put(q, o, -gap); }   // clear of the layer on the other side of a drop
+        for (let c = 0; c < N0; c++) for (let a = 0; a < N0; a++) { const v = W[a * N0 + c]; if (v > 1e8) continue; for (let b = 0; b < N0; b++) { const t = v + W[c * N0 + b]; if (t < W[a * N0 + b] - 1e-9) { W[a * N0 + b] = t; nx[a * N0 + b] = nx[a * N0 + c]; } } }
+        for (let q = 0; q < N0; q++) if (W[q * N0 + q] < -1e-6) { const on = new Set([q]); let a = q; for (let n = 0; n < 60; n++) { a = nx[a * N0 + q]; if (a < 0 || on.has(a)) break; on.add(a); } return { on }; }
+        return { W };
+      };
+      let loosen = 1, sol = rules(1);
+      for (let n = 0; n < 30 && !sol.W; n++) { let any = false; for (const e of E.values()) if (sol.on.has(ix.get(e.a)) && sol.on.has(ix.get(e.b))) { e.f *= 1.35; loosen = Math.max(loosen, e.f); any = true; } if (!any) break; sol = rules(1); }
+      const W = sol.W; if (!W) loosen = 99;
+      if (W) {
+        const put = fixed.slice();
+        for (const p of order) { const q = ix.get(p); if (fixed.includes(q)) continue; let lo = -1e9, hi = 1e9; for (const o of put) { const z = P[V[o]].z; hi = Math.min(hi, z + W[q * N0 + o]); lo = Math.max(lo, z - W[o * N0 + q]); } P[p].z = Math.max(lo, Math.min(hi, P[p].z)); put.push(q); }
+      }
+      // Points without a track: between their neighbours, for the rock.
+      for (let n = 0; n < 12; n++) for (let a = 0; a < pl.graphN; a++) if (!set.has(a) && P[a].kind !== 'door' && P[a].kind !== 'drop') { let sw = 0, sz = 0; for (const b of pl.near[a]) { const g = 1 / dist(P[a], P[b]); sw += g; sz += g * P[b].z; } P[a].z = sz / sw; }
+      const fallOf = (e, d = 0) => { const ma = -(e.A.gx * e.u.x + e.A.gy * e.u.y), mb = -(e.B.gx * e.u.x + e.B.gy * e.u.y); return { ma, mb, D: e.A.z + e.off0 - e.B.z - e.off1 - ma * e.A.T - mb * e.B.T + d }; };
+      const fits = (e, d) => { const { ma, mb, D } = fallOf(e, d); return profile(e.L, ma, mb, D).ok; };
       for (const nd of nodes.values()) {
         const ps = [...nd.passes.values()], ins = new Set(ps.map(p => p.a.key)), outs = new Set(ps.map(p => p.b.key)), N = P[nd.at];
         nd.ins = ins.size; nd.outs = outs.size; nd.type = ins.size > 1 && outs.size > 1 ? 'meet' : ins.size > 1 ? 'merge' : outs.size > 1 ? 'split' : 'through';
@@ -209,7 +294,7 @@
           const ang = o => Math.atan2(o.y - N.y, o.x - N.x), between = (x, lo, hi) => { const m = t => ((t - lo) % 6.2831853 + 6.2831853) % 6.2831853; return m(x) < m(hi); };
           const cross = one && between(ang(q.a.A), ang(p.a.A), ang(p.b.B)) !== between(ang(q.b.B), ang(p.a.A), ang(p.b.B));
           const r = hash(seed, i, j, k, 70, nd.at);
-          const can = (up, low) => falls(up.a, BRIDGE) && falls(low.b, BRIDGE), s = can(p, q) ? 1 : can(q, p) ? -1 : 0;
+          const can = (up, low) => fits(up.a, -BRIDGE) && fits(up.b, BRIDGE) && fits(low.a, BRIDGE) && fits(low.b, -BRIDGE), s = can(p, q) ? 1 : can(q, p) ? -1 : 0;
           if (cross && r < 0.55 && s) {
             nd.type = 'bridge';
             p.a.off1 = p.b.off0 = s * BRIDGE; q.a.off1 = q.b.off0 = -s * BRIDGE; p.up = s; q.up = -s;
@@ -219,11 +304,9 @@
             for (const a of ps.slice()) for (const b of ps.slice()) if (radius(N.T, turn(a.a.u, b.b.u)) >= RAIM) nd.passes.set(a.a.key + '/' + a.la + '/' + b.b.key + '/' + b.lb, { a: a.a, la: a.la, b: b.b, lb: b.lb });
           }
         }
-        // All lines at a point lie in one tilted plane, so they meet level wherever they meet.
-        let gx = 0, gy = 0; for (const p of ps) { gx -= p.a.u.x + p.b.u.x; gy -= p.a.u.y + p.b.u.y; }
-        const l = Math.hypot(gx, gy) || 1; N.gx = gx / l * pl.calm * 0.3; N.gy = gy / l * pl.calm * 0.3;
       }
-      return { ...pl, E, nodes };
+      for (const e of E.values()) { const { ma, mb, D } = fallOf(e); e.prof = profile(e.L, ma, mb, D); e.D = D; }
+      return { ...pl, E, nodes, loosen };
     });
 
     const grad = p => [p.gx || 0, p.gy || 0];
@@ -239,10 +322,9 @@
       for (const e of L.E.values()) for (const lane of e.lanes) {
         const a = rim(e, 0, lane), b = rim(e, 1, lane), l = e.len - e.A.T - e.B.T, n = Math.max(4, Math.ceil(l / 2.5)), pts = [];
         const slope = (b.z - a.z) / l, free = e.lanes.length === 1 && e.A.kind !== 'drop' && e.B.kind !== 'drop' && e.A.kind !== 'door' && e.B.kind !== 'door';
-        const jump = free && l > 34 && slope > -0.2 && hash(seed, i, j, k, 80, e.a, e.b) < 0.4;
+        const jump = free && l > 34 && !e.dive && slope > -0.12 && hash(seed, i, j, k, 80, e.a, e.b) < 0.4;
         for (let q = 0; q <= n; q++) {
-          const t = q / n, t2 = t * t, t3 = t2 * t;
-          const z = (2 * t3 - 3 * t2 + 1) * a.z + (t3 - 2 * t2 + t) * l * a.m + (3 * t2 - 2 * t3) * b.z + (t3 - t2) * l * b.m;
+          const t = q / n, z = a.z + (b.z - a.z) * t + (e.D * t - e.prof.at(l * t));
           pts.push({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t, z });
         }
         let gap = null;
@@ -250,7 +332,7 @@
           const g0 = Math.round((l / 2 - 5) / l * n), g1 = Math.round((l / 2 + 5) / l * n); gap = [g0, g1];
           pts.forEach((p, q) => { if (q <= g0) p.z += 0.7 * (q / g0) ** 2; else if (q >= g1) p.z -= 0.6 * ((n - q) / (n - g1)) ** 2; else p.z += 0.7 - 1.3 * (q - g0) / (g1 - g0); });
         }
-        out.push({ type: 'line', id: strand(tag, e, lane), pts, gap, e, lane, ends: [e.A.id, e.B.id], plunge: -slope > 0.25, r: 9999 });
+        out.push({ type: 'line', id: strand(tag, e, lane), pts, gap, e, lane, ends: [e.A.id, e.B.id], plunge: e.D / l > 0.2, tipped: !e.prof.ok, r: 9999 });
       }
       const bend = (p, a, la, b, lb, wa, wb, kind) => {
         const s = rim(a, 1, la), t = rim(b, 0, lb), th = turn(a.u, b.u), r = radius(p.T, th), [gx, gy] = grad(p), off = a.off1;

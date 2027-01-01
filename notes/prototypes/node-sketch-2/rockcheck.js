@@ -5,7 +5,7 @@ for (let sd = first; sd < first + seeds; sd++) {
   const w = World(sd), R = Rock(w), { NZ, LOW } = R; let X = R.N * n, Z = NZ * K, all = new Uint8Array(X * X * Z);
   for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) for (let k = 0; k < K; k++) {
     const t0 = performance.now(), g = R.grid(i, j, k), t1 = performance.now(), m = R.skin(g); add('ms field', t1 - t0); add('ms skin', performance.now() - t1); add('blocks'); add('triangles', m.idx.length / 3);
-    const so = R.solid(i, j, k); add('rock triangles of the plan', so.on.size); add('plan triangles', so.L.tris.length); add('of these joins', so.on.size - so.walls);
+    const so = R.solid(i, j, k); add('rock triangles of the plan', so.on.size); add('plan triangles', so.L.tris.length); add('of these standing on rock', so.stand.size); add('ribs', so.ribs.length / 2);
     for (let z = 0; z < NZ; z++) for (let y = 0; y < R.N; y++) for (let x = 0; x < R.N; x++) { const v = g.d[((z + LOW + 1) * g.G + y + 1) * g.G + x + 1] > 0 ? 1 : 0; all[((k * NZ + z) * X + j * R.N + y) * X + i * R.N + x] = v; add('cells'); add('cells rock', v); }
     const near = new Map(); for (let a = -1; a < 2; a++) for (let b = -1; b < 2; b++) for (let c = -1; c < 2; c++) for (const t of w.track(i + a, j + b, k + c)) for (const q of t.pts) { const e = Math.floor(q.x / 4) + ',' + Math.floor(q.y / 4); near.has(e) ? near.get(e).push([q, t.id]) : near.set(e, [[q, t.id]]); }
     const blocks = (x, y, z, id) => { for (let a = -1; a < 2; a++) for (let b = -1; b < 2; b++) for (const [q, t] of near.get((Math.floor(x / 4) + a) + ',' + (Math.floor(y / 4) + b)) || []) if (t !== id && z - q.z > 0 && z - q.z < 3 && Math.hypot(x - q.x, y - q.y) < 1.5) return true; return false; };

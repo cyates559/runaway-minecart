@@ -53,3 +53,14 @@ The user's *"yes proceed"* to: several small drops, fewer connections, caves as 
 **Left alone or broken:** plunge tops are still far too sudden; no easing, no bank, no obstacles. The ribs cross open cave much like bridges, against "rock is never a bridge" (DECISIONS, 2026-12-22); asked on the page.
 
 **Asked on the page:** is this the kind of cave they meant, more open or more rock; are the ribs fine or should walls stand on rock all the way down where they can; the plunges next?
+
+## The second page, changed (2027-01-01, later)
+
+The user on it: *"1 this seems fine, it's hard to understand the visualization, I'd have to try I think.  2 the cave being less open to feel more real is probably fine. 3 yes..."* (1: is this the kind of cave; 2: may walls stand on rock all the way down in place of bars; 3: the plunges next). Same page, same code folder.
+
+- **Plunges.** Each straight has a least and a most it can fall while it tips over on a radius of 60 m or more (24 m/s stays on) and levels out on 14 m or more, at 45 degrees at the most. Heights for the chosen lines only: a share of the fall by length, more for a plunge; then all limits are met together as difference rules (shortest ways between points), loosening only the stretches that contradict each other, in at most 30 steps. A door lies lower the nearer it is to a drop on the side it feeds. Lines under 250 m are dear. A switch lies in a plane that slopes with its line.
+- **Counted over 56 seeds** (2,016 cube-layers, 5,600 km): 0 doors without a way (1 drop of some 6,800 without a line), 0 tracks through each other, 0 of 1,120 rides of 5 km stuck. A simulated cart lifts off the rails 0.76 times a km; the version before, by the same count over 3 seeds, 8.3. 6 % of straights are past their limit, mostly on short lines. A plunge every 460 m (200 before), a choice every 445 m, 4.4 degrees on average. Bends under 18 m: 4.4 %, the tightest 5.2 m. 123 of some 70,000 edges do not fall. About 11 ms a cube-layer.
+- **Rock.** A wall with rock of the layer below under it goes all the way down; half of them do. To get there the side of the track that becomes rock follows a map that is the same in all layers. The others keep their bar to a column. Over 24 seeds: 74 % cave, 93 % held by a wall, 3 % by rock below, 4 % by nothing (one gap over 36 m), 13 % tunnel (5 % before).
+- **The page** opens on one cube; in the ride the track is gravel and timber, a cart is in front, and its speed follows the slope.
+
+**Asked on the page:** do the plunges feel right, or some bigger; is it time to try this in the real game, in a test world of its own.

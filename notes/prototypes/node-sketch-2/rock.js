@@ -1,6 +1,7 @@
 // The rock round the tracks, calculated from them. Everything starts as open cave, the whole height of
 // the cube. Then: for every stretch of track the triangle on one side of it becomes rock (a wall right
-// beside the track, down to about 16 m below it); every such piece is joined to
+// beside the track, down to about 16 m below it). Where rock of the layer below lies under it, the wall
+// goes all the way down and stands on that. A piece with nothing under it is joined to
 // the nearest column by a rib of rock along the shortest row of triangles; columns run through all layers, one every 240 m. Last, room for a
 // cart is cut out along every track. No retries.
 (function (root) {
@@ -8,25 +9,40 @@
   const C = 4, N = S / C, NZ = GAP / C, LOW = 6, R = 22, CAP = 18, DOWN = 17;   // grid step; columns; reach of a wall downward
   function Rock(w) {
     const memo = new Map(), once = (k, f) => { if (!memo.has(k)) { if (memo.size > 900) memo.clear(); memo.set(k, f()); } return memo.get(k); };
-    // Which triangles of one cube-layer are rock.
-    const solid = (i, j, k) => once(`s${i},${j},${k}`, () => {
+    // Where the rock likes to be, the same through all layers, so that walls come to lie above each other.
+    const rocky = (x, y) => { const u = x / 80, v = y / 80, a = Math.floor(u), b = Math.floor(v), e = t => t * t * (3 - 2 * t), p = e(u - a), q = e(v - b), h = (i, j) => w.H(i, j, 7777, 97); return (h(a, b) * (1 - p) + h(a + 1, b) * p) * (1 - q) + (h(a, b + 1) * (1 - p) + h(a + 1, b + 1) * p) * q; };
+    // The walls of one cube-layer: one side of every stretch of track.
+    const walls = (i, j, k) => once(`w${i},${j},${k}`, () => {
       const L = w.lines(i, j, k), P = L.P, T = L.tris, side = new Map(), key = (a, b) => a < b ? a * 1000 + b : b * 1000 + a;
       T.forEach((t, n) => { for (const [a, b] of [[t[0], t[1]], [t[1], t[2]], [t[2], t[0]]]) { const e = key(a, b); side.has(e) ? side.get(e).push(n) : side.set(e, [n]); } });
       const rail = new Set([...L.E.values()].map(e => key(e.a, e.b))), on = new Set();
       const edges = n => { const t = T[n]; return [key(t[0], t[1]), key(t[1], t[2]), key(t[2], t[0])]; };
+      const want = n => open(n) * 0.12 + rocky(T[n].reduce((q, a) => q + P[a].x / 3, 0), T[n].reduce((q, a) => q + P[a].y / 3, 0));
       const open = n => edges(n).filter(e => rail.has(e) && !(side.get(e) || []).some(m => on.has(m))).length;
       for (const e of [...rail].sort((a, b) => a - b)) {                          // one side of every stretch of track
         const two = side.get(e) || []; if (two.some(n => on.has(n)) || !two.length) continue;
-        on.add(two.slice().sort((a, b) => open(b) - open(a) || w.H(i, j, k, 90, a) - w.H(i, j, k, 90, b))[0]);
+        on.add(two.slice().sort((a, b) => want(b) - want(a))[0]);
       }
-      const walls = on.size, near = n => edges(n).flatMap(e => (side.get(e) || []).filter(m => m !== n).map(m => ({ m, c: rail.has(e) ? 5 : 1 })));
+      return { L, on, side, rail, edges };
+    });
+    const inside = (t, P, x, y) => { const s = [0, 1, 2].map(q => { const A = P[t[q]], B = P[t[(q + 1) % 3]]; return (B.x - A.x) * (y - A.y) - (B.y - A.y) * (x - A.x); }); return s.every(v => v >= -1e-6) || s.every(v => v <= 1e-6); };
+    // Which of them stand on rock below, and the ribs that hold the others.
+    const solid = (i, j, k) => once(`s${i},${j},${k}`, () => {
+      const { L, on, side, rail, edges } = walls(i, j, k), P = L.P, T = L.tris, under = walls(i, j, k - 1), stand = new Set();
+      for (const n of on) {                                                       // seven places in a triangle: rock under two of them will do
+        const [A, B, D] = T[n].map(a => P[a]); let c = 0;
+        for (const [p, q] of [[1 / 3, 1 / 3], [0.6, 0.2], [0.2, 0.6], [0.2, 0.2], [0.45, 0.45], [0.1, 0.45], [0.45, 0.1]]) { const x = p * A.x + q * B.x + (1 - p - q) * D.x, y = p * A.y + q * B.y + (1 - p - q) * D.y; for (const m of under.on) if (inside(under.L.tris[m], under.L.P, x, y)) { c++; break; } }
+        if (c >= 2) stand.add(n);
+      }
+      const near = n => edges(n).flatMap(e => (side.get(e) || []).filter(m => m !== n).map(m => ({ m, c: rail.has(e) ? 5 : 1 })));
       // Join every piece to a column.
       const held = new Set(), fill = q => { while (q.length) { const n = q.pop(); if (held.has(n)) continue; held.add(n); for (const { m } of near(n)) if (on.has(m) && !held.has(m)) q.push(m); } };
-      const H2 = S / 2, has = (t, x, y) => { const s = [0, 1, 2].map(q => { const A = P[t[q]], B = P[t[(q + 1) % 3]]; return (B.x - A.x) * (y - A.y) - (B.y - A.y) * (x - A.x); }); return s.every(v => v >= -1e-6) || s.every(v => v <= 1e-6); };
+      const H2 = S / 2, has = (t, x, y) => inside(t, P, x, y);
       const posts = [], foot = new Map(), ribs = [], mid = n => ({ x: T[n].reduce((q, a) => q + P[a].x / 3, 0), y: T[n].reduce((q, a) => q + P[a].y / 3, 0) });
       const gate = (a, b) => { const e = T[a].filter(q => T[b].includes(q)); return { x: (P[e[0]].x + P[e[1]].x) / 2, y: (P[e[0]].y + P[e[1]].y) / 2 }; }; for (let a = 0; a < 3; a++) for (let b = 0; b < 3; b++) T.forEach((t, n) => { if (has(t, i * S + a * H2, j * S + b * H2)) { posts.push(n); foot.set(n, { x: i * S + a * H2, y: j * S + b * H2 }); } });
       const root = new Set(posts);
       for (const n of root) if (on.has(n)) { ribs.push([mid(n), foot.get(n)]); fill([n]); }
+      for (const n of stand) fill([n]);
       for (const n of [...on].sort((a, b) => a - b)) if (!held.has(n)) {
         const d = new Map([[n, 0]]), from = new Map(), done = new Set(); let hit = -1;
         while (hit < 0) {
@@ -38,24 +54,24 @@
         for (let a = hit, b; a >= 0 && (b = from.get(a)) !== undefined; a = b) { const g = gate(a, b); ribs.push([mid(a), g], [g, mid(b)]); if (!on.has(b)) held.add(b); }
         fill([n]);
       }
-      return { L, on, walls, ribs };
+      return { L, on, stand, ribs };
     });
     // For one layer, over one cube's grid (one row wider on each side): the height of the layer's surface,
     // and how far inside the rock triangles each place is (minus: outside).
     const G = N + 2, flat = (i, j, k) => once(`f${i},${j},${k}`, () => {
       const h = new Float32Array(G * G).fill(GAP * k), v = new Float32Array(G * G).fill(0.5), ins = new Uint8Array(G * G), far = new Float32Array(G * G).fill(CAP), x0 = i * S - C, y0 = j * S - C;
-      const rim = new Map(), bones = [];
+      const rim = new Map(), rim2 = new Map(), bones = [], in2 = new Uint8Array(G * G), leg = new Float32Array(G * G).fill(CAP);
       for (let a = -1; a < 2; a++) for (let b = -1; b < 2; b++) {
-        const { L, on, ribs } = solid(i + a, j + b, k), P = L.P; bones.push(...ribs);
+        const { L, on, stand, ribs } = solid(i + a, j + b, k), P = L.P; bones.push(...ribs);
         L.tris.forEach((t, n) => {
           const [A, B, D] = t.map(q => P[q]), lx = Math.min(A.x, B.x, D.x), hx = Math.max(A.x, B.x, D.x), ly = Math.min(A.y, B.y, D.y), hy = Math.max(A.y, B.y, D.y);
           if (hx < x0 - CAP || lx > x0 + G * C + CAP || hy < y0 - CAP || ly > y0 + G * C + CAP) return;
-          if (on.has(n)) for (const [p, q] of [[A, B], [B, D], [D, A]]) { const e = p.id < q.id ? p.id + '|' + q.id : q.id + '|' + p.id; rim.has(e) ? rim.set(e, null) : rim.set(e, [p, q]); }
+          for (const [set, to] of [[on, rim], [stand, rim2]]) if (set.has(n)) for (const [p, q] of [[A, B], [B, D], [D, A]]) { const e = p.id < q.id ? p.id + '|' + q.id : q.id + '|' + p.id; to.has(e) ? to.set(e, null) : to.set(e, [p, q]); }
           const det = (B.y - D.y) * (A.x - D.x) + (D.x - B.x) * (A.y - D.y);
           for (let y = Math.max(0, Math.ceil((ly - y0) / C)); y < G && y * C + y0 <= hy; y++) for (let x = Math.max(0, Math.ceil((lx - x0) / C)); x < G && x * C + x0 <= hx; x++) {
             const X = x * C + x0, Y = y * C + y0, p = ((B.y - D.y) * (X - D.x) + (D.x - B.x) * (Y - D.y)) / det, q = ((D.y - A.y) * (X - D.x) + (A.x - D.x) * (Y - D.y)) / det, r = 1 - p - q;
             if (p < -1e-9 || q < -1e-9 || r < -1e-9) continue;
-            h[y * G + x] = p * A.z + q * B.z + r * D.z; v[y * G + x] = p * A.h + q * B.h + r * D.h; if (on.has(n)) ins[y * G + x] = 1;
+            h[y * G + x] = p * A.z + q * B.z + r * D.z; v[y * G + x] = p * A.h + q * B.h + r * D.h; if (on.has(n)) ins[y * G + x] = 1; if (stand.has(n)) in2[y * G + x] = 1;
           }
         });
       }
@@ -64,10 +80,10 @@
         const lx = Math.max(0, Math.ceil((Math.min(A.x, B.x) - CAP - x0) / C)), hx = Math.min(G - 1, Math.floor((Math.max(A.x, B.x) + CAP - x0) / C)), ly = Math.max(0, Math.ceil((Math.min(A.y, B.y) - CAP - y0) / C)), hy = Math.min(G - 1, Math.floor((Math.max(A.y, B.y) + CAP - y0) / C));
         for (let y = ly; y <= hy; y++) for (let x = lx; x <= hx; x++) { const X = x * C + x0 - A.x, Y = y * C + y0 - A.y, t = Math.max(0, Math.min(1, (X * ux + Y * uy) / l2)), q = Math.hypot(X - t * ux, Y - t * uy), m = y * G + x; if (q < far[m]) far[m] = q; }
       };
-      for (const e of rim.values()) if (e) near(e, far);
+      for (const e of rim.values()) if (e) near(e, far); for (const e of rim2.values()) if (e) near(e, leg);
       const rib = new Float32Array(G * G).fill(CAP); for (const e of bones) near(e, rib);
-      for (let m = 0; m < G * G; m++) { if (!ins[m]) far[m] = -far[m]; far[m] = Math.max(far[m], 9 - rib[m]); }
-      return { h, v, a: far };
+      for (let m = 0; m < G * G; m++) { if (!in2[m]) leg[m] = -leg[m]; if (!ins[m]) far[m] = -far[m]; far[m] = Math.max(far[m], 9 - rib[m]); }
+      return { h, v, a: far, leg };
     });
     // Rock (above 0) or cave (below 0) on the grid of one cube-layer, with some rows more underneath.
     const H3 = NZ + 2 + LOW, grid = (i, j, k) => {
@@ -83,7 +99,7 @@
             const L = lay[e], up = Z - L.h[m], a = L.a[m];
             const b = Math.min(a, 4 + 7 * L.v[m] * L.v[m] - up, up + DOWN + 0.25 * Math.min(a, 12));
             if (b > v) v = b;
-            if (e) { const B = lay[e - 1], f = Math.min(a - 4, B.a[m] - 4, L.h[m] - Z, Z - B.h[m]); if (f > v) v = f; }   // rock over rock: a pillar between
+            if (e) { const B = lay[e - 1], f = Math.min(L.leg[m] - 1.5, L.h[m] - Z, Z - B.h[m] + 8); if (f > v) v = f; }   // a wall that stands on the rock below
           }
           d[(q * G + y) * G + x] = v + rough;
         }

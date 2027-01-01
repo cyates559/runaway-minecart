@@ -3,13 +3,13 @@
 {
 const { World, S, GAP } = NodeSketch, { Rock } = RockSketch, $ = id => document.getElementById(id);
 const COL = ['#1f78d1', '#e08a00', '#0c9a7b', '#8a4fd0'], LAY = [3, 2, 1, 0], HOT = '#e0203c';
-let w, rk, n = 2, layer = 3, step = 2, shown = new Set(LAY), rock = true;
+let w, rk, n = 1, layer = 3, step = 2, shown = new Set(LAY), rock = true;
 const STEPS = [
   ['Points', 'Squares are doors on the faces. Black discs are drops, three or four to a cube: arrow down, a line leaves for the layer below; arrow up, one arrives from above.'],
   ['Joined up', 'The points are joined into triangles, which never cross. So tracks can only meet at a point.'],
   ['Lines', 'One line for every door. A drop takes one line in and lets one or two out. No other point gets more than four connections, and a line prefers to cross another over joining it.'],
   ['Bends', 'The lines as track. Red is a bend tighter than 18 m.'],
-  ['Rock', 'Dark triangles are walls: one side of every stretch of track. The thin bars join each wall to a column (the dots), so no wall hangs loose. Everything else is open cave.']];
+  ['Rock', 'Every stretch of track has a wall on one side. Darkest: the wall goes all the way down and stands on rock of the layer below. Paler: there is no rock under it, so a bar joins it to a column (the dots). Everything else is open cave.']];
 const cubes = () => { const o = []; for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) o.push([i, j]); return o; };
 const press = (b, on) => b.setAttribute('aria-pressed', on);
 
@@ -20,7 +20,7 @@ function flat() {
   const count = {}, add = k => count[k] = (count[k] || 0) + 1; let red = 0, all = 0, dbl = 0;
   for (const [i, j] of cubes()) {
     const L = w.lines(i, j, layer), P = L.P;
-    if (step === 4) { const so = rk.solid(i, j, layer); for (const t of so.on) o.push(`<polygon points="${L.tris[t].map(a => X(P[a].x) + ',' + Y(P[a].y)).join(' ')}" fill="var(--stone)"/>`); for (const [a, b] of so.ribs) o.push(ln(a, b, 'var(--stone)', 16)); for (let a = 0; a < 3; a++) for (let b = 0; b < 3; b++) o.push(`<circle cx="${(i + a / 2) * S}" cy="${(n - j - b / 2) * S}" r="22" fill="var(--stone)"/>`); }
+    if (step === 4) { const so = rk.solid(i, j, layer); for (const t of so.on) o.push(`<polygon points="${L.tris[t].map(a => X(P[a].x) + ',' + Y(P[a].y)).join(' ')}" fill="var(${so.stand.has(t) ? '--deep' : '--stone'})"/>`); for (const [a, b] of so.ribs) o.push(ln(a, b, 'var(--stone)', 16)); for (let a = 0; a < 3; a++) for (let b = 0; b < 3; b++) o.push(`<circle cx="${(i + a / 2) * S}" cy="${(n - j - b / 2) * S}" r="22" fill="var(--stone)"/>`); }
     if (step === 1 || step === 2) { const seen = new Set(); L.adj.forEach((v, a) => v.forEach(b => { if (!seen.has(b + '>' + a)) { seen.add(a + '>' + b); o.push(ln(P[a], P[b], step === 1 ? 'var(--soft)' : 'var(--line)', step === 1 ? 1.5 : 0.8)); } })); }
     if (step === 2) for (const e of L.E.values()) {
       for (const l of e.lanes) { const ox = -e.u.y * l * 3.5, oy = e.u.x * l * 3.5; o.push(ln({ x: e.A.x + ox, y: e.A.y + oy }, { x: e.B.x + ox, y: e.B.y + oy }, col, 5)); }
@@ -58,7 +58,7 @@ function deep() {
   const orbit = new THREE.OrbitControls(cam, canvas), groups = new Map(), V = p => new THREE.Vector3(p.x, p.z, -p.y);
   const hemi = new THREE.HemisphereLight(0xffffff, 0x6a7275, 0.85); scene.add(hemi); const sun = new THREE.DirectionalLight(0xffffff, 0.6); sun.position.set(1, 2, 0.6); scene.add(sun);
   const mat = (c, o) => new THREE.MeshPhongMaterial({ color: c, side: THREE.DoubleSide, flatShading: true, shininess: 0, specular: 0, ...o }), cutAt = new THREE.Plane(new THREE.Vector3(0, 0, -1), 0);
-  const M = { lay: COL.map(c => mat(c)), hot: mat(HOT), rail: mat('#8d979a'), wood: mat('#7a5a3c'), rock: mat('#8f9694', { clippingPlanes: [cutAt] }), box: new THREE.LineBasicMaterial({ color: '#7c878a' }) };
+  const M = { lay: COL.map(c => mat(c)), hot: mat(HOT), gravel: mat('#5c564e'), iron: mat('#3d464a'), rail: mat('#8d979a'), wood: mat('#7a5a3c'), rock: mat('#8f9694', { clippingPlanes: [cutAt] }), box: new THREE.LineBasicMaterial({ color: '#7c878a' }) };
   R.localClippingEnabled = true; const lamp = new THREE.PointLight(0xfff0d8, 0, 130, 1.6); scene.add(lamp);
   const pal = k => ((k % 4) + 4) % 4;
   // Blocks (one layer of one cube) are asked of the worker, nearest first, and come back as triangles.
@@ -69,7 +69,7 @@ function deep() {
     busy = false; asked.delete(q.key);
     if (q.epoch === epoch && todo.some(c => c.join() === q.key)) {
       const [i, j, k] = q.key.split(',').map(Number), g = new THREE.Group(), mesh = (pos, m, idx) => { const b = new THREE.BufferGeometry(); b.setAttribute('position', new THREE.BufferAttribute(pos, 3)); if (idx) b.setIndex(new THREE.BufferAttribute(idx, 1)); b.computeBoundingSphere(); const o = new THREE.Mesh(b, m); if (pos.length) g.add(o); return o; };
-      mesh(q.lay, M.lay[pal(k)]); mesh(q.hot, M.hot); mesh(q.rail, M.rail); mesh(q.wood, M.wood); g.rock = mesh(q.pos, M.rock, q.idx);
+      mesh(q.lay, M.lay[pal(k)]); g.bed = g.children[0]; g.k = k; mesh(q.hot, M.hot); mesh(q.rail, M.rail); mesh(q.wood, M.wood); g.rock = mesh(q.pos, M.rock, q.idx);
       const e = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(S, GAP, S)), M.box); e.position.set((i + 0.5) * S, k * GAP, -(j + 0.5) * S); g.add(e); g.frame = e;
       groups.set(q.key, g); scene.add(g); made.push(q.ms); dress();
     }
@@ -77,7 +77,8 @@ function deep() {
   };
   const drop = (key, g) => { scene.remove(g); g.traverse(o => { if (o.geometry) o.geometry.dispose(); }); groups.delete(key); };
   const want3 = list => { todo = list; const keep = new Set(list.map(String)); for (const [key, g] of [...groups]) if (!keep.has(key)) drop(key, g); ask(); };
-  const dress = () => { groups.forEach((g, key) => { const k = +key.split(',')[2]; g.visible = !!run || shown.has(k); g.rock.visible = !!run || rock; g.frame.visible = !run; }); cutAt.constant = run ? 1e6 : -($('cut').value / 100) * n * S * 1.02 + 4; };
+  const dress = () => { groups.forEach((g, key) => { const k = +key.split(',')[2]; g.visible = !!run || shown.has(k); g.rock.visible = !!run || rock; g.frame.visible = !run; if (g.bed) g.bed.material = run ? M.gravel : M.lay[pal(k)]; }); cart.visible = !!run; cutAt.constant = run ? 1e6 : -($('cut').value / 100) * n * S * 1.02 + 4; };
+  const cart = new THREE.Group(); for (const [x, y, z, a, b, c] of [[0, -0.95, -1.5, 1.5, 0.75, 0.08], [-0.74, -0.95, -0.7, 0.08, 0.75, 1.6], [0.74, -0.95, -0.7, 0.08, 0.75, 1.6], [0, -1.28, -0.7, 1.5, 0.08, 1.6]]) { const o = new THREE.Mesh(new THREE.BoxGeometry(a, b, c), M.iron); o.position.set(x, y, z); cart.add(o); } scene.add(cam); cam.add(cart); cart.visible = false;
   let run = null;
   function paint() {
     const night = getComputedStyle(document.body).backgroundColor, rgb = night.match(/[\d.]+/g).map(Number), dark = rgb[0] < 100;
@@ -125,7 +126,7 @@ function deep() {
         choose();
       }
     }
-    run.v += (16 + 14 * Math.max(0, run.slope) - run.v) * Math.min(1, dt);
+    run.v = Math.max(7, Math.min(32, run.v + (9.81 * run.slope / Math.hypot(1, run.slope) - 0.0017 * run.v * run.v) * dt));
     const p = at(run.s, run.q, run.t), f = ahead(9); cam.position.set(p.x, p.y + 1.7, p.z); f.y += 1.2; if (look.distanceTo(f) > 30) look.copy(f); look.lerp(f, Math.min(1, dt * 9)); cam.lookAt(look);
     lamp.position.copy(cam.position); if (run.far - run.seen > 60) around();
     $('read').textContent = `${Math.round(run.v)} m/s, ${Math.round(run.far)} m ridden` + (run.s.type === 'line' && run.ways > 1 ? ', switch ahead' : '');

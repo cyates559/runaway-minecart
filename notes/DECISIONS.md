@@ -2486,3 +2486,9 @@ Asked: add the new dead ends and the rocks fix to the game (half as many rock fa
 
 - *"before the release we added gaurds to make sure the tracks always work.  does that contain tests and proofs and do the wall and floor changes pass those same proofs? I think for testing we'll figure out how to get you ssh'd into my macbook here so that I can try out your wall and floor changes before we release them.  I tried out the release many times today and last night, had a crash or two and noticed a weird visual artifact in one spot. If you have those proofs and they run on top of the slimmed down codebase, then I'd like to try the two changes at the same time (the slimmed down codebase + the wall-and-floor changes) on the macbook next."*
   - Told: tests over samples, no proofs; `wall-and-floor` has not run them. Their go-ahead for the merge is asked.
+
+## 2026-12-31 17:41 (user, to orchestrator): the clean-up on the Mac; the track system bulletproof first
+
+- *"I want to be able to test out the code optimizations you've made on my mac, I ran that command, can you get it setup?"* Pane `mac-ready` (`rounds/mac-ready.md`).
+- *"I also want to prioritize making the track system bulletproof because I know I want to add/change a lot about the tracks.  The track system ideally would be able to run proofs (like lean or rattle or something like that, I haven't messed with proofs but this sounds like the perfect case for it).  I think there should be a more formulaic approach to the track system... I don't know how to explain it, but it seems to me like we are creating nodes and then "trying" to connect them with different track pieces.... right? lets talk it out [...] explain to me once more how it works at a high level."*
+  - A priority, in talk; nothing to be built until talked through.

@@ -36,3 +36,9 @@ A **private artifact** (they are on the MacBook and cannot open files): a few ne
 **Proved and only counted are two things:** the lower neighbour, and no crossing away from a point within a cube's layer, follow from the method; clearance between layers near a drop is only counted.
 
 **Asked on the page:** does the gather, drop, spread pattern show in a ride; crossings first (two drops in some layers) or plunges that can be ridden first; a cave floor under each layer, or mostly tunnels.
+
+## The user after seeing the page (2026-12-31, in this pane)
+
+- On whether the gather, drop, spread pattern shows: *"1 yes I notice where the lines meet up and often 3 lines cross each other creating a sort of hexagon... maybe we just need more 2D points but a lower limit on how many connections a point can have? Or maybe I'm misunderstanding"*. (The hexagon is the sketch's own doing: six fixed points round every drop, up to three lines in and three out. They had missed the ride button at first.)
+- "Crossings first or rideable plunges first" was not clear to them: *"What do you mean?"* Not answered yet.
+- On the rock: *"I don't want a cave floor under each layer and I don't want mostly tunnels with a cavern here and there .. I just kinda want as many caverns generated around the tracks as is reasonable, I want the formula to put walls right next to tracks (so that we get wall supports), and I'd want the caves to span the whole cube (not just one layer at a time)... but curious what you think here, am I going past the other limittations?"*

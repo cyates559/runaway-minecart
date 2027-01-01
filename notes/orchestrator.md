@@ -55,3 +55,7 @@ They are on the MacBook over VPN and *"can't see files really"*. `notes/now.html
 ## 2026-12-31 17:59: on the MacBook
 
 Tunnel open (`rounds/mac-ready.md`). "Runaway Minecart (cleaned up)" is on their Desktop. Their Mac froze once on v0.6.0 (graphics memory read after being given back; older than the release, can recur): **asked whether to hunt it** with Apple's checks (pane `mac-ready`, w4:p30). Also asked: what kinds of track they want (proofs talk); the `wall-and-floor` merge still waits for their go.
+
+## 2026-12-31 21:58: the node sketch is before them
+
+https://claude.ai/artifact/VyTwrDD7eSCpAtPJJWsBx9 (`rounds/node-sketch.md`, pane w4:p41 rests, keep it). Asked: does gather/drop/spread show in a ride; crossings first or rideable plunges first. Not looked at by me. Still open from before: hunting the Mac freeze; measuring the guessing; the `wall-and-floor` merge.

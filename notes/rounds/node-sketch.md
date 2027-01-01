@@ -1,6 +1,6 @@
 # `node-sketch`: throwaway pictures of a track system that calculates and does not guess
 
-**Where it stands (2026-12-31 22:00):** the page is made and waits for the user: https://claude.ai/artifact/VyTwrDD7eSCpAtPJJWsBx9 (private to them). Code: `notes/prototypes/node-sketch/`. Pane: Opus 5.6, high effort. A throwaway; the game is not touched.
+**Where it stands (2027-01-01):** two pages are made, both private to the user: the first https://claude.ai/artifact/VyTwrDD7eSCpAtPJJWsBx9 and, after their words on it, the second with open caves https://claude.ai/artifact/VwgwrNd4tc5T75geGFUyco, which waits for them. Code: `notes/prototypes/node-sketch/` and `node-sketch-2/`. Pane: Opus 5.6, high effort. A throwaway; the game is not touched.
 
 ## The user's words (2026-12-31)
 
@@ -42,3 +42,14 @@ A **private artifact** (they are on the MacBook and cannot open files): a few ne
 - On whether the gather, drop, spread pattern shows: *"1 yes I notice where the lines meet up and often 3 lines cross each other creating a sort of hexagon... maybe we just need more 2D points but a lower limit on how many connections a point can have? Or maybe I'm misunderstanding"*. (The hexagon is the sketch's own doing: six fixed points round every drop, up to three lines in and three out. They had missed the ride button at first.)
 - "Crossings first or rideable plunges first" was not clear to them: *"What do you mean?"* Not answered yet.
 - On the rock: *"I don't want a cave floor under each layer and I don't want mostly tunnels with a cavern here and there .. I just kinda want as many caverns generated around the tracks as is reasonable, I want the formula to put walls right next to tracks (so that we get wall supports), and I'd want the caves to span the whole cube (not just one layer at a time)... but curious what you think here, am I going past the other limittations?"*
+## The second page (2027-01-01)
+
+The user's *"yes proceed"* to: several small drops, fewer connections, caves as tall as the cube with walls beside the tracks. Code: `notes/prototypes/node-sketch-2/` (`gen.js` the network, `rock.js` the rock, `work.js` makes them in the background, `check.js` and `rockcheck.js` the counts; the page needs a web server, a `file:///` link does not run its worker).
+
+**The network.** A cube is 480 m with 10 layers of 48 m and three or four drops a layer; a drop takes one line in and lets one or two out below, on its far side. Each line is laid once, in a fixed order, by one sweep over the falling edges: dear are bends under 18 m and a fifth connection, cheap is crossing a line already laid. Over 80 seeds (2,880 cube-layers, 7,400 km): 0 doors or drops without a line, 0 tracks through each other, 0 rides stuck; 15 points of some 95,000 with more than four connections; 3,928 level crossings and 777 over and under (0.64 a km, 0.15 on the first page); ride 5.1 degrees, a choice every 380 m, a plunge every 200 m; 3.8 % of bends under 18 m, the tightest 5.2 m; steepest fall 78 degrees. About 6 ms a cube-layer.
+
+**The rock.** All cave to begin with. For every stretch of track the triangle on one side is rock, from 4 to 11 m above the track's surface to 17 m below; columns of 22 m radius run through all layers, one every 240 m; each wall is joined to a column by a rib 18 m wide along the shortest row of triangles; then room for the cart is cut. Over 32 seeds (384 blocks, a 4 m grid): 78 % cave; held by a wall 92 %, by rock below 3 %, by nothing 5 % (one gap over 36 m, 58 over 22 m); 78 % of the track has 20 m or more open to a side, 5 % is tunnel; 111 of some 156,000 supports stand in another track's way; 290 loose rocks left, 960 m3 the largest. 195 ms a block with four counts running side by side, about 90 to 110 ms alone, on Gaia in JavaScript.
+
+**Left alone or broken:** plunge tops are still far too sudden; no easing, no bank, no obstacles. The ribs cross open cave much like bridges, against "rock is never a bridge" (DECISIONS, 2026-12-22); asked on the page.
+
+**Asked on the page:** is this the kind of cave they meant, more open or more rock; are the ribs fine or should walls stand on rock all the way down where they can; the plunges next?

@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Open cave track sketch</title>
+<meta name="claude:search" content="An interactive sketch of a mine whose tracks and caves are calculated from a seed. Step through the flat drawing of points, triangles, lines, bends and rock, then turn, zoom and cut open the same cubes in 3D, take a new seed, or ride a cart through the cave. Procedural minecart track and cave generator, node graph viewer.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;600;800&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#141718);--ink:light-dark(#171b1d,#eef1f0);--soft:light-dark(#566064,#a9b3b5);--rock:light-dark(#e3e6e5,#23292b);--stone:light-dark(#a3aeae,#4d5a5d);--line:light-dark(#aab2b4,#4b5558);--hot:light-dark(#c8102e,#ff5468)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Archivo,system-ui,sans-serif;overflow-x:clip}
+.in{max-width:1240px;margin:auto;padding:0 max(16px,3vw)}
+h1{font-size:clamp(32px,5vw,50px);line-height:1.05;font-weight:800;margin:28px 0 10px}h2{font-size:26px;line-height:1.15;margin:40px 0 8px}
+p,li{max-width:68ch}p{margin:0 0 12px}li{margin-bottom:9px}ul,ol{padding-left:22px;margin:0}
+#bar{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--line)}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding-block:8px}
+button,input,select{font:600 16px Archivo,system-ui,sans-serif;min-height:44px;border:1px solid var(--line);border-radius:4px;background:var(--bg);color:var(--ink);padding:0 14px}
+button{cursor:pointer}button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--hot);outline-offset:1px}
+button[aria-pressed=true],.main{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+input{width:110px}#cut{width:180px;padding:0;accent-color:var(--hot)}label{display:flex;gap:6px;align-items:center;font-weight:600}
+.view{background:var(--rock);position:relative}
+#flat{display:block;width:100%;aspect-ratio:1;max-height:min(78vh,860px)}
+#deep{display:block;width:100%;height:min(78vh,820px);touch-action:none}
+#say{min-height:3.2em;margin:4px 0 10px}
+#ride{position:absolute;left:0;right:0;bottom:0;padding:12px;display:none;justify-content:center;gap:8px;align-items:center}
+#read{background:var(--bg);padding:9px 14px;border-radius:4px;font-weight:600}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:0 48px}
+#now b{color:var(--hot)}
+text{font:600 15px Archivo,sans-serif;fill:var(--ink)}
+.sw{width:14px;height:14px;border-radius:50%}
+</style></head><body>
+<div class="in"><h1>Open caves, walls by the track</h1>
+<p>The second throwaway. Small drops in place of the big stars, at most four connections at a point, and caves as tall as the cube with a wall beside the track. Still no retries.</p></div>
+<div id="bar"><div class="in row"><button id="go" class="main">Ride it</button><button id="new">New seed</button><label for="seed">Seed</label><input id="seed" inputmode="numeric" value="1">
+<label for="size">Cubes</label><select id="size"><option value="2">2 by 2</option><option value="3">3 by 3</option></select></div></div>
+<div class="in"><h2>From above, one layer</h2><div class="row" id="steps"></div><p id="say"></p>
+<div class="row"><span>Layer</span><span class="row" id="lay" style="padding:0"></span></div></div>
+<div class="view"><svg id="flat" role="img" aria-label="The flat drawing of one layer"></svg></div>
+<div class="in"><p id="now" style="margin-top:12px"></p>
+<h2>The same cubes in 3D</h2><p>Drag to turn, scroll or pinch to zoom, right-drag or two fingers to move. Each colour is a layer, 48 m above the next. A cube is 480 m wide and 10 layers high; four layers are drawn. Red is a tight bend, or a red bar where nothing holds the track up.</p>
+<div class="row"><span class="row" id="show" style="padding:0"></span><button id="rock" aria-pressed="true">Rock</button><label for="cut">Cut away rock</label><input id="cut" type="range" min="0" max="100" value="45"></div><p id="dig" style="min-height:1.6em;margin:0 0 6px"></p></div>
+<div class="view"><canvas id="deep" aria-label="The track in 3D"></canvas><div id="ride"><button id="left" aria-pressed="false">Left</button><span id="read"></span><button id="right" aria-pressed="false">Right</button><button id="stop">Stop</button></div></div>
+<div class="in"><div class="two"><div><h2>What changed</h2><ul>
+<li><b>No more hexagons.</b> A drop takes one line in and lets one or two out. Almost no point has more than four connections: 15 in about 95,000 did.</li>
+<li><b>More crossings.</b> About four times as many per kilometre as in the first sketch, because lines now head for different drops.</li>
+<li><b>Caves as tall as the cube.</b> 78% of the space is open. On 78% of the track you can see 20 m or more to one side; about 5% is in a tunnel.</li>
+<li><b>A wall beside the track.</b> 92% of the track is close enough to a wall for a wall support. Another 3% stands on rock below.</li></ul></div>
+<div><h2>How the rock is made</h2><ul>
+<li>It starts as all cave. Every stretch of track then turns the triangle on one of its sides to rock, from a little above the track to about 17 m below it.</li>
+<li>Columns run through all layers, one every 240 m. A bar of rock joins each wall to a column.</li>
+<li>Last, room for a cart is cut along every track.</li>
+<li>Nothing is retried. The rock for one layer of a cube takes about a tenth of a second here, and the track about 6 thousandths.</li></ul></div>
+<div><h2>Where it breaks</h2><ul>
+<li><b>Plunges still start too suddenly.</b> I left them alone this time. Some are far too steep, up to 78 degrees.</li>
+<li><b>Tight bends.</b> About 4 in 100 are under 18 m, a little more than before; the tightest is 5 m. Easing in and banking are still missing.</li>
+<li><b>Gaps in the support.</b> Nothing holds about 5% of the track (red bars). All but one of these gaps are short enough for a bridge.</li>
+<li><b>Beams in the way.</b> About 1 support in 1,400 stands in another track's way.</li>
+<li><b>A few loose rocks</b> still float, the largest about 10 m across.</li>
+<li><b>Bars of rock in the air.</b> The bars that join walls to columns cross open cave, much like bridges. You once said rock should not be a bridge.</li></ul></div>
+<div><h2>What I would ask you next</h2><ol>
+<li>On the ride, is this the kind of cave you meant? More open, or more rock?</li>
+<li>Are the bars of rock between walls and columns fine, or should walls stand on rock all the way down where they can? That would mean less open cave.</li>
+<li>Shall I fix the plunges next, so a cart can really ride them?</li></ol></div></div>
+<p style="margin:24px 0 60px">Counted over 80 seeds and about 7,400 km of track: no line without a way down, no ride stuck, no two tracks through each other. The rock was counted over 32 seeds. These are counts, not proofs. The sizes are my guesses.</p>
+</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<script src="gen.js"></script><script src="rock.js"></script><script src="view.js"></script></body></html>

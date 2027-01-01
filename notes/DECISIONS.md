@@ -2492,3 +2492,8 @@ Asked: add the new dead ends and the rocks fix to the game (half as many rock fa
 - *"I want to be able to test out the code optimizations you've made on my mac, I ran that command, can you get it setup?"* Pane `mac-ready` (`rounds/mac-ready.md`).
 - *"I also want to prioritize making the track system bulletproof because I know I want to add/change a lot about the tracks.  The track system ideally would be able to run proofs (like lean or rattle or something like that, I haven't messed with proofs but this sounds like the perfect case for it).  I think there should be a more formulaic approach to the track system... I don't know how to explain it, but it seems to me like we are creating nodes and then "trying" to connect them with different track pieces.... right? lets talk it out [...] explain to me once more how it works at a high level."*
   - A priority, in talk; nothing to be built until talked through.
+
+## 2026-12-31 21:41 (user, to orchestrator): calculate, do not guess; throwaways of the layered node graph
+
+- Guessing ("brute forcing") in track and rock goes before new features; the groups idea "hasn't exactly gripped me". Their cube and flat-graph idea, with several layers per cube; *"yes lets have an opus pane come up with some throwaways"* (`rounds/node-sketch.md`).
+- Wish list again: level crossings, better highways, more plunges, more obstacles, jumps, fewer spirals.

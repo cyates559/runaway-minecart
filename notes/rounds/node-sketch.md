@@ -1,6 +1,6 @@
 # `node-sketch`: throwaway pictures of a track system that calculates and does not guess
 
-**Where it stands (2026-12-31 21:41):** briefed. Pane: Opus 5.6, high effort. A throwaway; the game is not touched.
+**Where it stands (2026-12-31 22:00):** the page is made and waits for the user: https://claude.ai/artifact/VyTwrDD7eSCpAtPJJWsBx9 (private to them). Code: `notes/prototypes/node-sketch/`. Pane: Opus 5.6, high effort. A throwaway; the game is not touched.
 
 ## The user's words (2026-12-31)
 
@@ -17,3 +17,22 @@ Points with a minimum spacing, triangulated, a random choice of the edges (so no
 ## Ends in
 
 A **private artifact** (they are on the MacBook and cannot open files): a few neighbouring cubes, first the flat drawing, then 3D they can turn and zoom, layer by layer, with a button for another seed. Rough rock only if it comes cheap. With it, in plain words and short: what is calculated without a single retry, where you had to guess or it broke, and what you would ask them next. Nothing retries: where your method fails, show it failing. Code under `notes/prototypes/node-sketch/`, not in the crates, nothing under `site/`. Report the link to the orchestrator.
+
+## What was made (2026-12-31)
+
+`gen.js` is the network (a pure function of seed and place), `view.js` and `index.html` the page (flat drawing in five steps, 3D, a ride with switches), `check.js` the count: `node check.js 4 25 1` (cubes a side, seeds, first seed; about 30 s). Gaia has no Node on the path; `~/.lmstudio/.internal/utils/node.exe` runs it.
+
+**How it works.** A cube is 360 m wide with 8 layers of 45 m. In each layer a cube either gathers (all doors lead in, one drop leads down) or spreads (the drop from above leads to all doors), alternating like a chessboard in all three directions; so doors have a direction and no compass direction is favoured. Points: one per 60 m patch, moved a little, dropped by rule where too near a door or the drop. Joined by a Delaunay triangulation. Heights: one set of linear equations (each point the weighted mean of its neighbours), so every point has a lower and a higher neighbour. Each door gets one line to the drop, picked by the seed among the ways that bend well (one sweep from the drop outward). Each bend stays in its point's circle; everything at a point lies in one tilted plane. Six fixed points stand round a drop, used in turn by lines in and lines out, so these never lie over each other.
+
+**Counted over 100 seeds** (8,000 cube-layers, 12,500 km): 0 doors without a way, 0 tracks through each other, 0 rides stuck (2,000 rides of 5 km); a cube made alone is the same as after its neighbours (30 of 30). Ride: 5.4 degrees on average, a choice every 430 m, a plunge every 185 m. About 1.3 ms a cube-layer in JavaScript, track only.
+
+**Where it breaks:**
+- Few crossings: 1,571 level and 256 over and under, one cube-layer in four. Lines to one drop join instead of crossing.
+- Plunge tops: half are steeper than 32 degrees (59 at most), and nearly every crest is under the 41 m radius that holds a cart down at 20 m/s (8 m at the tightest).
+- Bends: 2.8 % under 18 m, the tightest 10.4 m; no easing, no bank.
+- Supports: about 12 % of the samples are over the open hole round a drop, with nothing under them; 0.8 % are over 16 m (21 at most); 2.5 % dip into the floor.
+- Not tried: walls, roofs, caverns, obstacles, whether a jump lands.
+
+**Proved and only counted are two things:** the lower neighbour, and no crossing away from a point within a cube's layer, follow from the method; clearance between layers near a drop is only counted.
+
+**Asked on the page:** does the gather, drop, spread pattern show in a ride; crossings first (two drops in some layers) or plunges that can be ridden first; a cave floor under each layer, or mostly tunnels.

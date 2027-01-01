@@ -51,3 +51,7 @@ Rewritten at every break in the talk, two pages at most. How to work is in `.cla
 ## The page from the MacBook (2026-12-31)
 
 They are on the MacBook over VPN and *"can't see files really"*. `notes/now.html` is also a private artifact, https://claude.ai/artifact/ERPW46dBrG4BaAisC7J39e (slug 6cae850e-001c-4601-a9c7-2f7c0a2b2f25): **update it with every change of the page** (`publish_files`), and give them that link, never `file:///`. Pictures for them go into an artifact too.
+
+## 2026-12-31 17:59: on the MacBook
+
+Tunnel open (`rounds/mac-ready.md`). "Runaway Minecart (cleaned up)" is on their Desktop. Their Mac froze once on v0.6.0 (graphics memory read after being given back; older than the release, can recur): **asked whether to hunt it** with Apple's checks (pane `mac-ready`, w4:p30). Also asked: what kinds of track they want (proofs talk); the `wall-and-floor` merge still waits for their go.
